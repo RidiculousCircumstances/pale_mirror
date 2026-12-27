@@ -46,6 +46,21 @@ public final class FrontierV3SoilPreparationGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 30)
+    public static void wildGrassIsOpenGroundOnlyUntilTheSoilIsTilled(GameTestHelper helper) {
+        var grass = Blocks.GRASS_BLOCK.defaultBlockState(); var wheat = io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD;
+        for (var cover : List.of(Blocks.SHORT_GRASS, Blocks.FERN, Blocks.POPPY)) {
+            var reading = FrontierV3ResourceFieldObservation.classify(wheat, grass, cover.defaultBlockState(), "soil:cover");
+            helper.assertTrue(reading instanceof FrontierV3ResourceFieldObservation.Owned owned
+                    && owned.condition().crop() == ResourceFieldCycle.Crop.ABSENT, "wild plants do not take a cell away from the field");
+            helper.assertTrue(FrontierV3ResourceFieldObservation.classify(wheat, Blocks.FARMLAND.defaultBlockState(), cover.defaultBlockState(), "soil:weed")
+                    instanceof FrontierV3ResourceFieldObservation.Foreign, "a plant on tilled ground is somebody's change");
+        }
+        for (var kept : List.of(Blocks.TALL_GRASS, Blocks.OAK_SAPLING, Blocks.TORCH, Blocks.OAK_LOG))
+            helper.assertTrue(FrontierV3ResourceFieldObservation.classify(wheat, grass, kept.defaultBlockState(), "soil:kept")
+                    instanceof FrontierV3ResourceFieldObservation.Foreign, "a farmer never tears out " + kept);
+        helper.succeed();
+    }
+    @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 30)
     public static void coarseWorkWitnessRetainsTheIntermediateDirtAcrossSerialization(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(1, 1, 1));
         var site = new SubjectId("site:soil-native-recovery"); var id = new ResourceFieldLayout.CellId(1);

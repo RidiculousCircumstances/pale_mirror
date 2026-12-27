@@ -28,6 +28,11 @@ final class FrontierV3FieldBlocks {
     static boolean isCrop(BlockState state, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind kind) {
         return state.getBlock() == crop(kind, 0).getBlock();
     }
+    /** Room for work above a field soil: air, or wild grass and flowers on ground that was never tilled. */
+    static boolean open(ResourceFieldCycle.Soil soil, BlockState crop) {
+        return crop.is(Blocks.AIR) || soil != null && soil.untilled() && io.farfrontier.palemirror.frontier.v3.model.agriculture.GroundCover.covers(
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(crop.getBlock()).toString());
+    }
     static ResourceFieldCycle.Soil soil(BlockState block) {
         return ResourceFieldCycle.Soil.fromBlock(net.minecraft.core.registries.BuiltInRegistries.BLOCK
                 .getKey(block.getBlock()).toString());

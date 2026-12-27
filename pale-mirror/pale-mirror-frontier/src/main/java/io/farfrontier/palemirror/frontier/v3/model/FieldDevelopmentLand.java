@@ -41,6 +41,7 @@ public final class FieldDevelopmentLand {
         }
         static Input snapshot(FrontierWorldState state) { return new Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state)); }
         FrontierBootstrap bootstrap() { return geometry.bootstrap(); }
+        boolean clearsCover() { return bootstrap().ruleset().labour().commonWork().isPresent(); }
         ResourceSite resourceSite(SubjectId id) { return resourceSites.descriptor(bootstrap(), id); }
         int yield(ResourceSiteKind crop, BlockPosition position) { return FieldAgronomy.yield(bootstrap(), crop, position, surveys); }
         DevelopmentGroundKnowledge ground() { return new DevelopmentGroundKnowledge(geometry, protectedColumns, surveys); }
@@ -544,7 +545,7 @@ public final class FieldDevelopmentLand {
                     : soil.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC
                         || space.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC ? "PROTECTED"
                     : ResourceFieldCycle.Soil.fromBlock(soil.orElseThrow().block().kind()) == null ? "SOIL_UNSUITABLE"
-                    : !space.orElseThrow().block().kind().equals("minecraft:air") ? "CROP_SPACE_OCCUPIED" : "SUITABLE";
+                    : !FieldDevelopmentCell.open(space.orElseThrow().block(), state.clearsCover()) ? "CROP_SPACE_OCCUPIED" : "SUITABLE";
             checks.merge(reason, 1L, Long::sum);
             if (!reason.equals("SUITABLE")) return Optional.empty();
             if (suitableExamples.size() < 16) suitableExamples.add(surface);
@@ -554,7 +555,7 @@ public final class FieldDevelopmentLand {
     private static Optional<FieldDevelopmentCell> candidate(Input state,ResourceSiteKind cropKind,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
         if(state.yield(cropKind,surface.support().offset(0,1,0))<=0)return Optional.empty();
         var soil = knowledge.at(surface.support()); var crop = knowledge.at(surface.support().offset(0, 1, 0));
-        if (soil.isPresent() && crop.isPresent() && FieldDevelopmentCell.suitable(soil.orElseThrow(), crop.orElseThrow())) {
+        if (soil.isPresent() && crop.isPresent() && FieldDevelopmentCell.suitable(soil.orElseThrow(), crop.orElseThrow(), state.clearsCover())) {
             return Optional.of(new FieldDevelopmentCell(surface, soil.orElseThrow(), crop.orElseThrow()));
         }
         return Optional.empty();

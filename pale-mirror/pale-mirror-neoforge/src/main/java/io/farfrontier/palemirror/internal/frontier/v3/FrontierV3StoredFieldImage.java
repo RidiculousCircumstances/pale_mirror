@@ -51,7 +51,11 @@ final class FrontierV3StoredFieldImage {
                 }
                 continue;
             }
-            if (next.soil() != before.soil()) blocks.set(cell.soil().support(), FrontierV3FieldBlocks.soil(next.soil()));
+            if (next.soil() != before.soil()) {
+                blocks.set(cell.soil().support(), FrontierV3FieldBlocks.soil(next.soil()));
+                // Breaking the ground also tore out the grass that grew on it.
+                if (next.crop() == ResourceFieldCycle.Crop.ABSENT) blocks.set(cell.crop(), Blocks.AIR.defaultBlockState());
+            }
             if (next.crop() != before.crop() || next.growthStage() != before.growthStage())
                 blocks.set(cell.crop(), next.crop() == ResourceFieldCycle.Crop.ABSENT ? Blocks.AIR.defaultBlockState() : FrontierV3FieldBlocks.crop(kind, next.growthStage()));
             presented.put(cell.id(), next);

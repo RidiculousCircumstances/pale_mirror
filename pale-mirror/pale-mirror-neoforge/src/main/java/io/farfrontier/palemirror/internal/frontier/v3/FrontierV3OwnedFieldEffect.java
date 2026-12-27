@@ -10,6 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.persistence.CultivationJobCodec;
 import java.security.*;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Blocks;
@@ -101,7 +102,7 @@ final class FrontierV3OwnedFieldEffect {
         var participants = List.of(FrontierV3OperationChunks.current(level, target), FrontierV3OperationEntityParticipant.current(body, hot.body().physicalEpoch()));
         var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.FIELD_WORK, job.id(), work.intent().toString(), fingerprint,
                 participants.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
-        var writes = List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(target, after));
+        var writes = writes(level, work, target, crop, after);
         var result = FrontierV3MinecraftOperation.apply(level, declaration, participants, () -> {
             var liveFacts = resident.actuationFacts().orElse(null);
             return liveFacts != null && FrontierV3ActorActuation.current(liveFacts, hot, body)
@@ -112,7 +113,7 @@ final class FrontierV3OwnedFieldEffect {
                     && (work.outcome() != ResourceFieldCycle.WorkOutcome.PLANTED || level.getBlockState(crop).is(Blocks.AIR))
                     && FrontierV3FieldBlocks.soil(level.getBlockState(soil)) == work.before().soil()
                     && (work.outcome() != ResourceFieldCycle.WorkOutcome.TILLED
-                        || level.getBlockState(crop).is(Blocks.AIR) && FrontierV3SoilPreparation.result(level, body.getMainHandItem(), soil,
+                        || FrontierV3FieldBlocks.open(work.before().soil(), level.getBlockState(crop)) && FrontierV3SoilPreparation.result(level, body.getMainHandItem(), soil,
                             ResourceFieldCycle.Soil.catalog().step(work.before().soil())).equals(Optional.of(after)))
                     && (work.outcome() != ResourceFieldCycle.WorkOutcome.PLANTED || after.canSurvive(level, crop))
                     && execution.output().map(value -> value.access().equals(stock.access().get(fields.owner()))
@@ -121,12 +122,12 @@ final class FrontierV3OwnedFieldEffect {
                         && FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(crop)).equals(value.extraction().definition().before())
                         && plain(FrontierV3ActorResourceSlots.get(body, value.slot()), value.part().itemKind(), value.part().quantity() - value.extraction().output().getFirst().quantity())).orElse(true);
         }, FrontierV3ManagedBlockWrites.effect(level, writes, () -> {
-            if (!FrontierV3FieldBlocks.updateLoaded(level, target, after)) return false;
+            if (!write(level, writes)) return false;
             if (execution.tool().isPresent() && !FrontierV3ToolUse.apply(body.getMainHandItem(), execution.tool().orElseThrow().use()))
                 throw new IllegalStateException("admitted field tool effect refused after its block write");
             execution.output().ifPresent(value -> FrontierV3ActorResourceSlots.set(body, value.slot(), FrontierV3FungibleItemStacks.stack(value.part().itemKind(), value.part().quantity())));
             return true;
-        }), () -> level.getBlockState(target).equals(after)
+        }), () -> written(level, writes)
                 && execution.tool().map(value -> FrontierV3ToolUse.after(body.getMainHandItem(), value.use())).orElse(true)
                 && execution.output().map(value -> plain(FrontierV3ActorResourceSlots.get(body, value.slot()), value.part().itemKind(), value.part().quantity())).orElse(true));
         if (result.pending()) return new Outcome(Optional.empty(), false, Optional.empty());
@@ -153,6 +154,7 @@ final class FrontierV3OwnedFieldEffect {
                 ? FrontierV3FieldBlocks.soil(ResourceFieldCycle.Soil.catalog().step(work.before().soil()).after())
                 : work.outcome()==ResourceFieldCycle.WorkOutcome.PLANTED?FrontierV3FieldBlocks.crop(kind,0)
                 : FrontierV3MinecraftBlockExtraction.block(execution.output().orElseThrow().extraction().definition().after());
+        var writes=writes(level,work,target,crop,after);
         var participant=FrontierV3OperationChunks.current(level,target);
         var declaration=new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.FIELD_WORK,job.id(),work.intent().toString(),fingerprint,Set.of(participant.identity()));
         var result=FrontierV3MinecraftOperation.apply(level,declaration,List.of(participant),() -> {
@@ -164,19 +166,31 @@ final class FrontierV3OwnedFieldEffect {
                     || execution.tool().filter(value -> !value.use().before().equals(tool.lastItem())).isPresent()
                     || FrontierV3FieldBlocks.soil(level.getBlockState(soil))!=work.before().soil()) return false;
             if (work.outcome()==ResourceFieldCycle.WorkOutcome.TILLED)
-                return level.getBlockState(crop).is(Blocks.AIR) && FrontierV3SoilPreparation.result(level,
+                return FrontierV3FieldBlocks.open(work.before().soil(), level.getBlockState(crop)) && FrontierV3SoilPreparation.result(level,
                         FrontierV3ExactItemPresentation.materializedStack(tool.item()),soil,ResourceFieldCycle.Soil.catalog().step(work.before().soil())).equals(Optional.of(after));
             if (work.outcome()==ResourceFieldCycle.WorkOutcome.PLANTED) return level.getBlockState(crop).is(Blocks.AIR) && after.canSurvive(level,crop);
             var output=execution.output().orElseThrow();
             return stock.accepted(output.access()) && output.access().equals(stock.access().get(fields.owner()))
                     && FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(crop)).equals(output.extraction().definition().before());
-        },FrontierV3ManagedBlockWrites.effect(level,List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(target,after)),
-                () -> FrontierV3FieldBlocks.updateLoaded(level,target,after)),() -> level.getBlockState(target).equals(after));
+        },FrontierV3ManagedBlockWrites.effect(level,writes,() -> write(level,writes)),() -> written(level,writes));
         if(result.pending())return new Outcome(Optional.empty(),false,Optional.empty());
         var receipt=FrontierV3OperationLedger.get(level).require(result.ticket());
         if(result.complete())return completed(work,tool,stock,receipt);
         if(receipt.cancelled())return new Outcome(Optional.empty(),true,Optional.of(receipt.ticket()));
         throw new IllegalStateException("absent worker's native source has ambiguous effect: "+result.status());
+    }
+    /** Tilling first tears out the wild grass above the soil; every other work changes one block. */
+    private static List<FrontierV3ManagedBlockWrites.PlannedWrite> writes(ServerLevel level, CultivationJob.CellWork work, BlockPos target, BlockPos crop, BlockState after) {
+        var change = new FrontierV3ManagedBlockWrites.PlannedWrite(target, after);
+        return work.outcome() != ResourceFieldCycle.WorkOutcome.TILLED || level.getBlockState(crop).is(Blocks.AIR) ? List.of(change)
+                : List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(crop, Blocks.AIR.defaultBlockState()), change);
+    }
+    private static boolean write(ServerLevel level, List<FrontierV3ManagedBlockWrites.PlannedWrite> writes) {
+        for (var write : writes) if (!FrontierV3FieldBlocks.updateLoaded(level, write.position(), write.replacement())) return false;
+        return true;
+    }
+    private static boolean written(ServerLevel level, List<FrontierV3ManagedBlockWrites.PlannedWrite> writes) {
+        return writes.stream().allMatch(write -> level.getBlockState(write.position()).equals(write.replacement()));
     }
     private static Outcome cancel(ServerLevel level, CultivationJob job, CultivationJob.CellWork work) {
         var cancelled = FrontierV3MinecraftOperation.cancelUnusedOperation(level, FrontierV3OperationReceipt.Protocol.FIELD_WORK, job.id(), work.intent().toString());

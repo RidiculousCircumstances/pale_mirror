@@ -97,7 +97,7 @@ final class FrontierV3ResourceFieldObservation {
         Objects.requireNonNull(causationId, "field observation cause");
         if (causationId.isBlank()) throw new IllegalArgumentException("field observation has no exact cause");
         ResourceFieldCycle.Soil ownedSoil = FrontierV3FieldBlocks.soil(soil);
-        if (ownedSoil != null && crop.is(Blocks.AIR))
+        if (ownedSoil != null && FrontierV3FieldBlocks.open(ownedSoil, crop))
             return new Owned(new ResourceFieldPhysicalSurface.Condition(ownedSoil, ResourceFieldCycle.Crop.ABSENT, 0));
         if (ownedSoil == ResourceFieldCycle.Soil.FARMLAND && FrontierV3FieldBlocks.isCrop(crop, kind)) {
             int age = crop.getValue(CropBlock.AGE);
