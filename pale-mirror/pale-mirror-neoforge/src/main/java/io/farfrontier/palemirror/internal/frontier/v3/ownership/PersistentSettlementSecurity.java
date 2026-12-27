@@ -729,6 +729,15 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             var request=disposed.observed().request();var duty=request.actuation().execution().activityOwnerId();
             if(currentDisposal(state,lifetime,duty,request))return settleDisposal(duty,request,Optional.of(disposed));
         }
+        // The receipt stays with the item, so a restart between its change and ours finds it again here.
+        var handled = projection.state().coldUse().last().orElse(null);
+        if (handled != null) {
+            var duty = handled.request().activity().execution().activityOwnerId();
+            if (state.coldHandover(duty, handled)) return Effect().persist(new GuardRecruitmentEvent.ColdHandled(duty, handled)).thenRun(next -> {
+                publish(next);
+                next.appointments().get(duty).storedRecall().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()));
+            });
+        }
         var closed = projection.state().lastClosedTransfer().orElse(null);
         if (closed == null || !closed.target().equals(projection.state().owner())
                 || !(closed.observed().transfer() instanceof ExactEquipmentChange.Transfer transfer && currentTransfer(state, lifetime, transfer))) return recall(state);

@@ -189,6 +189,10 @@ public sealed interface GuardRecruitmentEvent {
         public EquipmentSettled { Objects.requireNonNull(closed); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.equipmentSettled(closed); }
     }
+    record ColdHandled(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, ColdEquipmentUse.Closed closed) implements GuardRecruitmentEvent {
+        public ColdHandled { Objects.requireNonNull(duty); Objects.requireNonNull(closed); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.coldHandled(duty, closed); }
+    }
     record RetirementAdvanced(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.Retirement expected,
             GuardRecruitmentState.RetirementPhase phase) implements GuardRecruitmentEvent {
         public RetirementAdvanced { Objects.requireNonNull(duty); Objects.requireNonNull(expected); Objects.requireNonNull(phase); }

@@ -43,6 +43,8 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(8); ExactEquipmentCodec.change(out, refused.request());
             } else if (event instanceof GuardRecruitmentEvent.EquipmentSettled settled) {
                 out.writeByte(9); ExactEquipmentCodec.change(out, settled.closed());
+            } else if (event instanceof GuardRecruitmentEvent.ColdHandled handled) {
+                out.writeByte(44); CombatWire.id(out, handled.duty()); ExactEquipmentCodec.change(out, handled.closed());
             } else if (event instanceof GuardRecruitmentEvent.RetirementAdvanced advanced) {
                 out.writeByte(10); out.writeUTF(advanced.duty().value()); retirement(out, advanced.expected()); phase(out, advanced.phase());
             } else if (event instanceof GuardRecruitmentEvent.Retired retired) {
@@ -117,6 +119,11 @@ public final class GuardRecruitmentCodec {
             if (tag == 42) return new GuardRecruitmentEvent.RouteSelecting(GuardRoutePatrolCodec.selection(in));
             if (tag == 43) return new GuardRecruitmentEvent.RouteSelectionFailed(GuardRoutePatrolCodec.selection(in),
                     FrontierWireTags.require(RoutePatrolBlockReason.class, in.readUnsignedByte()));
+            if (tag == 44) {
+                var duty = CombatWire.id(in);
+                if (!(ExactEquipmentCodec.change(in) instanceof ColdEquipmentUse.Closed closed)) throw new IOException("unseen weapon handover lost its typed receipt");
+                return new GuardRecruitmentEvent.ColdHandled(duty, closed);
+            }
             if (tag == 37) return new GuardRecruitmentEvent.RouteObserved(TraversalTopologyStateCodec.read(in), FrontierValueCodec.readPosition(in), in.readBoolean(), in.readLong());
             if (tag == 38) return new GuardRecruitmentEvent.RouteStarted(GuardRoutePatrolCodec.mission(in));
             if (tag == 39) return new GuardRecruitmentEvent.RouteArrived(CombatWire.id(in), in.readLong(), CombatWire.id(in), new SurfaceAnchor(FrontierValueCodec.readPosition(in)));

@@ -490,6 +490,49 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
             throw new IllegalArgumentException("guard equipment closure lacks its native actor transfer");
         return equipmentFinished(request, Optional.of(closed));
     }
+    /** A weapon handed over far from every player. The item's own owner has already moved it, so this only follows its
+     * closed receipt: a pickup starts the duty, a return opens the ordinary release of a stored loan. */
+    public GuardRecruitmentState coldHandled(SubjectId dutyId, ColdEquipmentUse.Closed closed) {
+        if (!coldHandover(dutyId, closed)) throw new IllegalArgumentException("unseen weapon handover lost its exact appointment, loan or outcome");
+        var appointment = appointments.get(dutyId); var duty = appointment.duty();
+        // The item has accepted this sequence from us, so a later loan operation must follow it.
+        long operation = Math.max(lastOperationSequence, closed.request().operation().sequence());
+        Optional<StoredRecall> release = Optional.empty();
+        if (taking(closed)) duty = duty.equipped();
+        else {
+            if (operation > Long.MAX_VALUE - 2) throw new IllegalArgumentException("guard release operation capacity exhausted");
+            release = Optional.of(new StoredRecall(new Retirement(new ExactEquipmentChange.Release(appointment.equipmentOwner(),
+                        new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RELEASE, operation + 1), appointment.reservation()),
+                    new ResidentAuthorityChange.Release(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, duty.execution().actorId()),
+                        new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_RELEASE, operation + 2), duty.execution().generation(), duty.execution()),
+                    RetirementPhase.RELEASING_LOAN)));
+            operation += 2;
+        }
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(duty, appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),
+                Optional.empty(), appointment.lastEquipment(), Optional.empty(), Optional.empty(), release, appointment.stock()));
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, operation, next, pending, lastSettled, security, lastNative, routePatrols);
+    }
+    public boolean coldHandover(SubjectId dutyId, ColdEquipmentUse.Closed closed) {
+        var appointment = appointments.get(dutyId); var request = closed.request();
+        return appointment != null && closed.applied() && awaitingHandover(appointment).equals(Optional.of(request.source().direction()))
+                && request.operation().producer().equals(owner) && request.target().equals(appointment.equipmentOwner())
+                && request.reservation().equals(appointment.reservation()) && request.activity().execution().equals(appointment.duty().execution())
+                && request.source().endpoint().equals(appointment.duty().source());
+    }
+    private static boolean taking(ColdEquipmentUse.Closed closed) { return closed.request().source().direction() == ActorContainerItemOrder.Direction.TAKE; }
+    /** What this guard may do at the weapon chest now, if anything. A bowman's stock access opens before the pickup and closes before the return. */
+    public static Optional<ActorContainerItemOrder.Direction> awaitingHandover(Appointment appointment) {
+        if (appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent() || appointment.storedDeath().isPresent()
+                || appointment.storedRecall().isPresent() || appointment.returnDisposal().isPresent()) return Optional.empty();
+        return switch (appointment.duty().phase()) {
+            case EQUIPPING -> appointment.stock().filter(stock -> stock.phase() != GuardStockService.Phase.ACTIVE).isPresent()
+                    ? Optional.empty() : Optional.of(ActorContainerItemOrder.Direction.TAKE);
+            case RETURNING -> appointment.stock().filter(stock -> !stock.closed()).isPresent()
+                    ? Optional.empty() : Optional.of(ActorContainerItemOrder.Direction.PLACE);
+            case ON_DUTY, RESUPPLYING -> Optional.empty();
+        };
+    }
     private GuardRecruitmentState equipmentFinished(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Closed> closed) {
         var dutyId = request.actuation().execution().activityOwnerId();
         var appointment = appointments.get(dutyId);

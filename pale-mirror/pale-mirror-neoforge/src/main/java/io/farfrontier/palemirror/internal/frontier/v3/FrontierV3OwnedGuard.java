@@ -65,11 +65,26 @@ final class FrontierV3OwnedGuard {
     private final FrontierV3OwnedGuardSupply supplySearch;
     private final FrontierV3OwnedGuardRangedPlanning rangedPlanning;
     private RangedStance rangedSight;
+    /** The weapon pickup and return every other trade uses when no player is near. */
+    private final FrontierV3OwnedEquipmentTransactions unseenHandovers;
     FrontierV3OwnedGuard(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Handle home, FrontierV3SecurityOwners.CombatHandle combat,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.home = home; this.combat = combat; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         patrol = new FrontierV3OwnedGuardPatrol(ready); investigation = new FrontierV3OwnedGuardSearch(ready); footwork = new FrontierV3OwnedMeleeFootwork(ready);
         supplySearch = new FrontierV3OwnedGuardSupply(ready); rangedPlanning = new FrontierV3OwnedGuardRangedPlanning(ready);
+        unseenHandovers = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, actor -> Optional.ofNullable(facts(actor)));
+    }
+    private Optional<ExactEquipmentChange> unseenHandover(ServerLevel level, GuardRecruitmentState.Appointment appointment, ExactEquipmentState item,
+            ResidentAuthorityState authority, ActorBodyOwnerState body) {
+        var duty = appointment.duty(); var resources = bindings.resources().get(duty.home());
+        var direction = GuardRecruitmentState.awaitingHandover(appointment);
+        if (direction.isEmpty() || resources == null || resources.failed() || resources.state().isEmpty()
+                || !authority.permitsActuation(duty.execution())) return Optional.empty();
+        var claim = item.reservation().filter(value -> value.operation().equals(appointment.reservation())).orElse(null);
+        var vacancy = FrontierV3BodyVacancy.read(level, body);
+        if (claim == null || vacancy.isEmpty()) return Optional.empty();
+        return FrontierV3OwnedEquipmentTransactions.prepare(level, bindings, resources, item, claim, authority.current().orElseThrow(), duty.source(), direction.orElseThrow() == ActorContainerItemOrder.Direction.TAKE,
+                ServiceAccessDemand.Kind.GUARD_EQUIPMENT, Optional.empty(), body, vacancy);
     }
     String diagnostic() { return gate + (failure == null ? "" : ":" + failure.getClass().getSimpleName()) + ":stock=" + stockStep + ":ranged=" + rangedStep; }
     String patrolDiagnostic(GuardDuty duty) { return patrol.diagnostic(duty) + investigation.diagnostic(); }
@@ -162,6 +177,7 @@ final class FrontierV3OwnedGuard {
         if (item == null || resource.failed() || body == null || authority == null) { gate = "WAITING_PEER_FACTS"; return; }
         if(item.retired()){gate="WEAPON_RETIRED";return;}
         if(appointment.returnDisposal().isPresent()){gate="RETURN_DISPOSAL_IN_PROGRESS";return;}
+        unseenHandovers.advance(level, resource.owner, unseenHandover(level, appointment, item, authority, person.bodyView().orElseThrow().state()));
         footwork.retain(item.meleeUse().pending().map(value -> value.request().strike()));
         installExecutors(level, environment, resource);
         boolean clearing = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE).isPresent();

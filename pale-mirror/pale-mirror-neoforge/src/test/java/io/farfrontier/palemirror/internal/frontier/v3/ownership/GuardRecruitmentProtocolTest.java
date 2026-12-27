@@ -296,6 +296,59 @@ class GuardRecruitmentProtocolTest {
                 fresh.equipmentRevision(), missing, fresh.actuation(), fresh.endpoint(), fresh.slot(), fresh.custody(), fresh.actorPosition(), fresh.tick());
         assertFalse(GUARD_RULES.admits(home, forged));
     }
+    /** Nobody is near: the item changes hands by its own owner and the guard follows the closed receipt. */
+    @Test void unseenPickupStartsTheDutyAndUnseenReturnReleasesTheStoredLoan() {
+        var proposal = offer(1, 0, 0); var home = security().opened(proposal); var claim = home.pending().orElseThrow().reserve();
+        home = home.reserved(proposal.operation()).appointed(proposal.operation(), claim.activity().successor());
+        var duty = home.appointments().keySet().iterator().next(); var item = equipment().apply(claim);
+        var take = unseen(item, claim, ActorContainerItemOrder.Direction.TAKE); var taken = new ColdEquipmentUse.Closed(take, true);
+        assertFalse(home.coldHandover(duty, new ColdEquipmentUse.Closed(take, false)), "an unused visit arms nobody");
+        assertFalse(home.coldHandover(new SubjectId("test:other-guard"), taken));
+        home = handled(home, duty, taken);
+        assertEquals(GuardDuty.Phase.ON_DUTY, home.appointments().get(duty).duty().phase());
+        assertTrue(home.lastOperationSequence() >= take.operation().sequence(), "the release must follow the pickup the item has accepted");
+        assertFalse(home.coldHandover(duty, taken), "the retained receipt cannot arm the guard twice");
+        home = home.returnSelected(ECONOMY, 1, duty, home.appointments().get(duty).duty().revision());
+        assertFalse(home.coldHandover(duty, taken), "an old pickup is no return");
+        item = item.apply(take); item = applied(item, take);
+        var back = unseen(item, claim, ActorContainerItemOrder.Direction.PLACE);
+        item = applied(item.apply(back), back);
+        home = handled(home, duty, new ColdEquipmentUse.Closed(back, true));
+        var release = home.appointments().get(duty).storedRecall().orElseThrow().release();
+        assertEquals(release.activity().operation().sequence(), home.lastOperationSequence());
+        assertTrue(ITEM_RULES.admits(item, release.loan()));
+        assertTrue(item.apply(release.loan()).reservation().isEmpty());
+        assertEquals(CONTAINER, assertInstanceOf(InventoryCustody.ContainerSlot.class, item.item().custody()).containerId(), "any free place of the same chest will do");
+        assertEquals(SWORD, item.item().withCustody(SWORD.custody()));
+    }
+    private static GuardRecruitmentState handled(GuardRecruitmentState home, SubjectId duty, ColdEquipmentUse.Closed closed) {
+        var event = new GuardRecruitmentEvent.ColdHandled(duty, closed);
+        assertEquals(event, GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(event)));
+        return GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(event.apply(home)));
+    }
+    private static ColdEquipmentUse.Prepared unseen(ExactEquipmentState item, ExactEquipmentChange.Reserve claim, ActorContainerItemOrder.Direction direction) {
+        var chest = ContainerRecord.storage(CONTAINER, HOME, 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(SOURCE, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var stock = new ResourceStockGenesis(HOME, FungibleResourceLedger.empty(), List.of(new ResourceStockGenesis.Source(chest,
+                new ContainerSurface(CONTAINER, new BlockPosition(3, 74, 0), ContainerSurfaceStatus.ACTIVE),
+                new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(CONTAINER), CONTAINER, ReferenceContainerCustody.PROVIDER_ID, 1, 0, 0,
+                        PhysicalCustodyLeaseStatus.ACQUIRED, null)))).initial(WORLD);
+        boolean taking = direction == ActorContainerItemOrder.Direction.TAKE;
+        var exact = new ContainerExactImage(stock.owner(), CONTAINER, taking ? Map.of(3, new ContainerExactImage.Entry(item.owner(), item.item())) : Map.of());
+        var capacity = new ColdContainerCapacity(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME),
+                stock.sources().containers().get(CONTAINER), chest.compartmentLayout(), exact.slots().keySet());
+        var physical = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON);
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(SOURCE.station(), ActorKind.RESIDENT,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var vacancy = new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        return (ColdEquipmentUse.Prepared) ColdEquipmentUse.plan(stock, item, claim, new ResidentAuthorityState.Grant(claim.activity(), claim.activity().successor()),
+                SOURCE, taking, body, vacancy, chest, capacity, exact).orElseThrow();
+    }
+    private static ExactEquipmentState applied(ExactEquipmentState item, ColdEquipmentUse.Prepared request) {
+        var source = request.source().source();
+        var lease = new ContainerColdLease(request.source(), source.leaseSequence() + 1);
+        return item.apply(new ColdEquipmentUse.Applied(request, lease)).apply(new ColdEquipmentUse.Closed(request, true));
+    }
     @Test void actualReturnedEquipmentReleasesItsLoanBeforeTheBodyCanBeHandedOff() {
         var proposal = offer(1, 0, 0); var home = security().opened(proposal); var claim = home.pending().orElseThrow().reserve();
         var authority = resident().opened(claim.activity()).completed();
