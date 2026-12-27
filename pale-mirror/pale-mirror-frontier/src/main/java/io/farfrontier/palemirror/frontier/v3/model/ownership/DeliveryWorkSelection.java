@@ -68,6 +68,15 @@ public final class DeliveryWorkSelection {
         return OwnedStockAvailability.withdrawable(input.geometry().bootstrap(), input.owner().owner().subject(),
                 input.stock().resources(), input.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), item, true);
     }
+    /** Local stores kept for this tool above every warehouse, such as the hoes at the farm. Empty leaves the ordinary choice. */
+    static Set<SubjectId> toolYards(Input input, CargoDeliveryNeed.Payload payload, String kind) {
+        if (!(payload instanceof CargoDeliveryNeed.Equipment) || input.geometry().bootstrap().ruleset().labour().commonWork().isEmpty()) return Set.of();
+        var stores = input.sources().values().stream().map(ResourceStockGenesis.Source::container)
+                .filter(store -> ResourceStorageSelection.permits(store, input.owner().owner().subject(), kind, Set.of(ResourceStorageRole.WAREHOUSE))).toList();
+        int highest = stores.stream().mapToInt(store -> store.storage().orElseThrow().priority()).max().orElse(0);
+        return stores.stream().filter(store -> store.storage().orElseThrow().priority() == highest && input.buffers().contains(store.id()))
+                .map(ContainerRecord::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
     public record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts,
                             List<PedestrianContactComponents.Component> groups) {
         public Endpoint { contacts = List.copyOf(contacts); }
@@ -188,7 +197,8 @@ public final class DeliveryWorkSelection {
                     return order != 0 ? order : left.containerId().compareTo(right.containerId());
                 }).toList();
             }
-            return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
+            var yards = source ? Set.<SubjectId>of() : toolYards(input, need.payload(), kind);
+            return input.sources().values().stream().filter(value -> yards.isEmpty() || yards.contains(value.container().id())).filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
                     .filter(value -> !draining || LocalBufferDeliveries.isWarehouse(value.container(), buffers))
                     .filter(value -> !(need.payload() instanceof CargoDeliveryNeed.Material) || (source

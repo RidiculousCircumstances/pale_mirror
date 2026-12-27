@@ -72,7 +72,7 @@ public final class CourierTrips {
             return switch (need.route()) {
                 case CargoDeliveryNeed.Relocate move when slot.containerId().equals(move.pickup().containerId()) -> List.of(new Ends(move.pickup(), move.receiving()));
                 case CargoDeliveryNeed.Collect collect when slot.containerId().equals(collect.pickup().containerId()) ->
-                        stores(input, item.item().itemKind()).stream().map(store -> new Ends(collect.pickup(), store)).toList();
+                        toolStores(input, need, item.item().itemKind()).stream().map(store -> new Ends(collect.pickup(), store)).toList();
                 default -> List.of();
             };
         }
@@ -84,6 +84,11 @@ public final class CourierTrips {
             case CargoDeliveryNeed.Collect collect -> stores(input, material.kind()).stream().map(store -> new Ends(collect.pickup(), store)).toList();
             case CargoDeliveryNeed.Drain drain -> stores(input, material.kind()).stream().map(store -> new Ends(drain.pickup(), store)).toList();
         };
+    }
+    private static List<ShipmentEndpoint> toolStores(DeliveryWorkSelection.Input input, CargoDeliveryNeed need, String kind) {
+        var yards = DeliveryWorkSelection.toolYards(input, need.payload(), kind);
+        return yards.isEmpty() ? stores(input, kind) : input.sources().values().stream().map(ResourceStockGenesis.Source::container)
+                .filter(store -> yards.contains(store.id())).<ShipmentEndpoint>map(store -> store.storage().orElseThrow().endpoint()).toList();
     }
     private static List<ShipmentEndpoint> stores(DeliveryWorkSelection.Input input, String kind) {
         return input.sources().values().stream().map(ResourceStockGenesis.Source::container)

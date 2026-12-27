@@ -44,6 +44,16 @@ public final class AuthoredStoragePlan {
         });
     }
 
+    /** Above every warehouse zone: the harvest and the hoes stay at the farm, and couriers bring grain to town by the stack. */
+    private static final int YARD_PRIORITY = 90;
+    private static ResourceStorageFilter fieldYard(FrontierRuleset rules) {
+        var kinds = new HashSet<String>();
+        rules.fields().cultivationCrops().forEach(crop -> kinds.add(crop.resourceKind()));
+        rules.tools().definitions().values().stream().filter(tool -> tool.abilities().containsKey(io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.TILL))
+                .forEach(tool -> kinds.add(tool.itemKind()));
+        return new ResourceStorageFilter(false, kinds, Map.of());
+    }
+
     private static List<Entry> compileFresh(FrontierBootstrap bootstrap) {
         var entries = new ArrayList<Entry>();
         boolean regionalFreight = bootstrap.ruleset().genesis().worksites() == WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT;
@@ -63,8 +73,10 @@ public final class AuthoredStoragePlan {
                 } else if (building.kind() != StructureKind.DEPOT || !regionalFreight) {
                     filter = filter.excluding(foods);
                 }
+                boolean yard = building.kind() == StructureKind.FARM && bootstrap.ruleset().labour().commonWork().isPresent();
+                if (yard) filter = fieldYard(bootstrap.ruleset());
                 var policy = new ResourceStoragePolicy(endpoint, filter,
-                        building.kind() == StructureKind.KITCHEN ? 100 : zone.map(BuildingStorageZones.Selection::priority).orElse(0),
+                        building.kind() == StructureKind.KITCHEN ? 100 : yard ? YARD_PRIORITY : zone.map(BuildingStorageZones.Selection::priority).orElse(0),
                         ResourceStorageRole.WAREHOUSE);
                 entries.add(new Entry(ContainerRecord.storage(id, home.id(), local.slots(), local.kind(), policy),
                         new ContainerSurface(id, position, ContainerSurfaceStatus.UNMATERIALIZED)));

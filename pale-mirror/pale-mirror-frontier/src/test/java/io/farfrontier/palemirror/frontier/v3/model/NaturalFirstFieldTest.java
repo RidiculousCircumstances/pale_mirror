@@ -150,6 +150,22 @@ class NaturalFirstFieldTest {
             assertTrue(home.layout().paving().contains(farm.placement().support(farm.definition().primaryEntranceDefinition().supports().getFirst()).support()));
         }
     }
+    @Test void theFarmKeepsTheHarvestAndTheHoes() {
+        var bootstrap = orderedTowns().bootstrap(); var home = bootstrap.settlements().getFirst();
+        var farm = home.structures().stream().filter(building -> building.kind() == StructureKind.FARM).findFirst().orElseThrow();
+        var stores = io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan.compile(bootstrap).stream()
+                .map(entry -> entry.container().storage().orElseThrow()).filter(policy -> policy.endpoint().settlementId().equals(home.id())).toList();
+        var yard = stores.stream().filter(policy -> ((ShipmentEndpoint.Storage) policy.endpoint()).facilityId().equals(java.util.Optional.of(farm.id()))).toList();
+        assertFalse(yard.isEmpty());
+        for (var policy : yard) {
+            for (var kept : List.of("minecraft:wheat", "minecraft:stone_hoe", "minecraft:iron_hoe")) {
+                assertTrue(policy.filter().accepts(kept), kept);
+                assertTrue(stores.stream().filter(other -> !yard.contains(other) && other.filter().accepts(kept)).allMatch(other -> other.priority() < policy.priority()), kept);
+            }
+            for (var foreign : List.of("minecraft:bread", "minecraft:coal", "minecraft:oak_log", "minecraft:stone_axe")) assertFalse(policy.filter().accepts(foreign), foreign);
+        }
+        assertTrue(stores.stream().anyMatch(policy -> !yard.contains(policy) && policy.filter().accepts("minecraft:wheat")), "grain still has a place in town");
+    }
     @Test void fieldsAreOpenedOutsideTheTown() {
         var state = orderedTowns(); var home = state.bootstrap().settlements().getFirst(); var town = territory(home);
         var input = new FieldDevelopmentLand.Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state));
