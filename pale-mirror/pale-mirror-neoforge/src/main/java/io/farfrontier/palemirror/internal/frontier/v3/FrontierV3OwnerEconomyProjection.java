@@ -26,7 +26,7 @@ final class FrontierV3OwnerEconomyProjection {
             var progress = mealProgress(cut);
             towns.add(row("id", home.id(), "name", home.name(), "x", home.x(), "y", home.y(), "z", home.z(), "residents", cut.living().size(),
                     "hungry", cut.household().map(value -> value.people().values().stream().filter(p -> p.nutrition().status() != ResidentNutritionStatus.NOURISHED).count()).orElse(0L),
-                    "mealProgress", progress, "equipmentWear", equipmentWear(cut),
+                    "mealProgress", progress, "restProgress", restProgress(cut), "equipmentWear", equipmentWear(cut),
                     "productionPlanSequence", home.planSequence(), "foodOutlook", home.outlook().orElse(null),
                     "hotResidents", home.hotResidents(), "sourcePhases", phases, "asOfTick", cut.tick(),
                     "guards", cut.security().map(value -> value.appointments().size()).orElse(0),
@@ -98,6 +98,24 @@ final class FrontierV3OwnerEconomyProjection {
         }
         return counts.entrySet().stream().map(entry -> row("item", entry.getKey(), "usable", entry.getValue()[0],
                 "remaining", entry.getValue()[1], "carried", entry.getValue()[2], "reserved", entry.getValue()[3])).toList();
+    }
+    /** Who sleeps, who has time off and who works tired. Empty where the rules know no tiredness. */
+    static Map<String, Object> restProgress(FrontierV3EconomyGraphSnapshot cut) {
+        var household = cut.household().orElse(null); var rules = cut.rules().residentLife().rest().orElse(null);
+        if (household == null || rules == null) return Map.of("observed", false);
+        var living = cut.living().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
+        var levels = new TreeMap<String, Integer>(); long asleep = 0, floor = 0, leisure = 0, seated = 0, onTheWay = 0, wantsLeisure = 0;
+        for (var entry : household.people().entrySet()) {
+            var person = entry.getValue(); if (!living.contains(entry.getKey())) continue;
+            person.fatigue().ifPresent(value -> levels.merge(value.through(Math.max(cut.tick(), value.evaluatedTick()), rules).level(rules).name(), 1, Integer::sum));
+            if (person.recreation().filter(value -> value.through(Math.max(cut.tick(), value.evaluatedTick()), rules.leisure()).units() < rules.leisure().neededBelowUnits()).isPresent()) wantsLeisure++;
+            var rest = person.rest().orElse(null); if (rest == null) continue;
+            if (rest.asleep()) { asleep++; if (rest.seat().isEmpty()) floor++; }
+            else if (rest.atLeisure()) { leisure++; if (rest.seat().isPresent()) seated++; }
+            else onTheWay++;
+        }
+        return row("observed", true, "asleep", asleep, "asleepOnFloor", floor, "atLeisure", leisure, "seated", seated, "onTheWay", onTheWay,
+                "wantsLeisure", wantsLeisure, "tiredness", levels);
     }
     static Map<String, Object> mealProgress(FrontierV3EconomyGraphSnapshot cut) {
         var household = cut.household().orElse(null);
