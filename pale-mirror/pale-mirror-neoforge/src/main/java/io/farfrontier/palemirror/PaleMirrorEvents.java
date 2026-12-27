@@ -61,6 +61,7 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
+        fertilizing = null;
         AmbientSpawnThrottle.tick(event.getServer());
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.tick(event.getServer());
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3SharedServerServices.tick(event.getServer());
@@ -90,6 +91,28 @@ public final class PaleMirrorEvents {
         if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
                 && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.blocksNativeCropGrowth(level, event.getPos()))
             event.setResult(CropGrowEvent.Pre.Result.DO_NOT_GROW);
+    }
+
+    /** A settlement's sapling grows on the settlement's time; bone meal still works on it. */
+    @SubscribeEvent
+    public static void onManagedTreeGrowth(net.neoforged.neoforge.event.level.BlockGrowFeatureEvent event) {
+        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.ownsSapling(level, event.getPos(), event.getPos().equals(fertilizing)))
+            event.setCanceled(true);
+    }
+    private static net.minecraft.core.BlockPos fertilizing;
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onFertilized(net.neoforged.neoforge.event.entity.player.BonemealEvent event) {
+        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel) fertilizing = event.getPos().immutable();
+    }
+    /** The woodcutter already gathered the saplings of a crown the settlement felled; its leaves drop none a second time. */
+    @SubscribeEvent
+    public static void onLeavesDecayed(net.neoforged.neoforge.event.level.BlockDropsEvent event) {
+        if (event.getBreaker() == null && event.getState().getBlock() instanceof net.minecraft.world.level.block.LeavesBlock
+                && event.getDrops().stream().anyMatch(drop -> drop.getItem().is(net.minecraft.tags.ItemTags.SAPLINGS))
+                && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.gatheredCrown(event.getLevel(), event.getPos(),
+                    net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(event.getState().getBlock()).toString()))
+            event.getDrops().removeIf(drop -> drop.getItem().is(net.minecraft.tags.ItemTags.SAPLINGS));
     }
 
     /** Source adapters may reject unmanaged native forms at the server boundary. */

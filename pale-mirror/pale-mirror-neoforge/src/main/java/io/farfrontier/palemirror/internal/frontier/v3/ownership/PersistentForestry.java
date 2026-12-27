@@ -16,7 +16,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Home-owned forest continuation. Shared land admission waits in messages;
  * source generations and native-load freezes remain this owner's state. */
 public final class PersistentForestry extends EventSourcedBehavior<PersistentForestry.Command, ForestryOwnerState.Change, ForestryOwnerState> {
-    public sealed interface Command permits OwnerStop, Read, Offer, Capture, Grow, BeginLoad, Presented, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, StockChanged,
+    public sealed interface Command permits OwnerStop, Read, Offer, Capture, Grow, Tend, BeginLoad, Presented, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, StockChanged,
             AuthorityDelivered, ToolDelivered, StockDelivered, CheckpointDelivered, WorkRetry, WorkCompleted, WorkCancelled, NativeAcknowledged, ObserveLog { }
     public record WorkCompleted(ForestryJob expected, ForestryJob.Completion completion, long tick, ActorRef<Receipt> reply) implements Command { }
     public record WorkCancelled(ForestryJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
@@ -41,6 +41,13 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     public record Offer(ForestryOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
     public record Capture(ForestryOwnerState.SourceCaptured observation, ActorRef<Receipt> reply) implements Command { }
     public record Grow(ForestryOwnerState.Regrown growth, ActorRef<Receipt> reply) implements Command { }
+    /** What already stands or no longer stands at a replanted site in the loaded world. */
+    public record Tend(ForestryOwnerState.Change change, ActorRef<Receipt> reply) implements Command {
+        public Tend {
+            if (!(change instanceof ForestryOwnerState.SaplingsShown || change instanceof ForestryOwnerState.SaplingLost || change instanceof ForestryOwnerState.Fertilized
+                    || change instanceof ForestryOwnerState.Regrown)) throw new IllegalArgumentException("tree care cannot change other forestry state");
+        }
+    }
     public record BeginLoad(TreeReference tree, ForestRegion column, ActorRef<Receipt> reply) implements Command { }
     public record Presented(ForestryOwnerState.SourcePresented observation, ActorRef<Receipt> reply) implements Command { }
     private record Delivered(UUID lifetime, ForestryOwnerState.Pending expected, PersistentLandUse.Receipt receipt, Throwable error) implements Command { }
@@ -190,7 +197,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 })
                 .onCommand(WorkRetry.class, (state, command) -> {
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
-                        return Effect().persist(ForestryOwnerState.ChildApplied.settle(rules.forestry(), job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
+                        return Effect().persist(ForestryOwnerState.ChildApplied.settle(rules.forestry(), state, job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
                     }
                     for (var job : state.jobs().values()) if (job.phase() == ForestryJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
                         var next = acknowledged(job, job.changedAt());
@@ -214,6 +221,10 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 .onCommand(Grow.class, (state, command) -> {
                     try { command.growth().apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(command.growth()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(Tend.class, (state, command) -> {
+                    try { command.change().apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(command.change()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(BeginLoad.class, (state, command) -> {
                     var source = state.sources().get(command.tree().id());

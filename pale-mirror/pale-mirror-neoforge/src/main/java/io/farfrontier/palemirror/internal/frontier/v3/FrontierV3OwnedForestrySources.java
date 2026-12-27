@@ -40,6 +40,8 @@ final class FrontierV3OwnedForestrySources {
     private final Runnable ready;
     private final Map<SubjectId, Capture> captures = new HashMap<>();
     private final Map<SubjectId, Integer> cursors = new HashMap<>();
+    private final Map<SubjectId, Long> tended = new HashMap<>();
+    private final FrontierV3TreeSaplings saplings = new FrontierV3TreeSaplings();
     FrontierV3OwnedForestrySources(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.system = system; this.ready = ready;
     }
@@ -62,6 +64,15 @@ final class FrontierV3OwnedForestrySources {
                 var grown = new Capture(growth.orElseThrow().expected());
                 grown.delivery = ask(owner, reply -> new PersistentForestry.Grow(growth.orElseThrow(), reply));
                 captures.put(id, grown); return;
+            }
+            if (level.getGameTime() - tended.getOrDefault(id, -20L) >= 20) {
+                tended.put(id, level.getGameTime());
+                var change = saplings.tend(level, state);
+                if (change.isPresent()) {
+                    var kept = new Capture(change.orElseThrow().source());
+                    kept.delivery = ask(owner, reply -> new PersistentForestry.Tend(change.orElseThrow().change(), reply));
+                    captures.put(id, kept); return;
+                }
             }
             var sources = state.sources().values().stream().sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
             int selected = Math.floorMod(cursors.getOrDefault(id, 0), sources.size()); cursors.put(id, selected + 1); var source = sources.get(selected);
@@ -98,6 +109,35 @@ final class FrontierV3OwnedForestrySources {
         if (capture.snapshots.values().stream().anyMatch(snapshot -> !snapshot.current(level))) { captures.remove(id); return; }
         var observation = new ForestryOwnerState.SourceCaptured(capture.expected, capture.logs, capture.foreign);
         capture.delivery = ask(owner, reply -> new PersistentForestry.Capture(observation, reply));
+    }
+    private java.util.stream.Stream<ForestryOwnerState.Source> replanted(BlockPosition near, int reach) {
+        var columns = new HashSet<ForestRegion>();
+        for (int x = -reach; x <= reach; x += Math.max(1, reach)) for (int z = -reach; z <= reach; z += Math.max(1, reach)) columns.add(ForestRegion.containing(near.offset(x, 0, z)));
+        return columns.stream().flatMap(column -> bindings.forestColumns().getOrDefault(column, List.of()).stream()).distinct()
+                .flatMap(declaration -> declaration.owner().state().map(state -> state.sources().get(declaration.tree().id())).stream())
+                .filter(source -> source.ripeAt().isPresent()).distinct();
+    }
+    /** A sapling of the settlement keeps the settlement's time, near a player and away from one. Bone meal ends the wait. */
+    boolean ownsSapling(net.minecraft.core.BlockPos position, long tick, boolean fertilized) {
+        var at = new BlockPosition(position.getX(), position.getY(), position.getZ());
+        var source = replanted(at, 0).filter(value -> value.tree().declaration().roots().contains(
+                value.tree().declaration().logs().indexOf(value.tree().declaration().origin(), at))).findFirst();
+        if (source.isPresent() && fertilized) saplings.fertilized(source.orElseThrow().tree().declaration().id(), tick);
+        return source.isPresent();
+    }
+    /** The woodcutter already took what this crown drops. */
+    boolean gatheredCrown(net.minecraft.core.BlockPos position, String leaves, long tick) {
+        var growth = bootstrap.ruleset().forestry().replanting(); if (growth.isEmpty()) return false;
+        var at = new BlockPosition(position.getX(), position.getY(), position.getZ());
+        return replanted(at, 6).anyMatch(source -> {
+            var tree = source.tree().declaration();
+            if (!(tree.species() + "_leaves").equals(leaves) || source.ripeAt().orElseThrow() - growth.orElseThrow().growthTicks() + 24_000 < tick) return false;
+            for (int log = 0; log < tree.logs().size(); log++) {
+                var point = tree.logs().position(tree.origin(), log);
+                if (Math.abs(point.x() - at.x()) + Math.abs(point.y() - at.y()) + Math.abs(point.z() - at.z()) <= 6) return true;
+            }
+            return false;
+        });
     }
     CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ForestRegion(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);

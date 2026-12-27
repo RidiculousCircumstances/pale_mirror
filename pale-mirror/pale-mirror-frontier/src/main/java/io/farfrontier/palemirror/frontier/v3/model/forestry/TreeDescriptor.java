@@ -31,6 +31,16 @@ public record TreeDescriptor(TreeId id, long generation, String provider, String
         return id.equals(earlier.id) && generation >= earlier.generation && provider.equals(earlier.provider) && species.equals(earlier.species)
                 && origin.equals(earlier.origin) && logs.equals(earlier.logs);
     }
+    /** Where its saplings stand: the origin, or all four cells of a two by two trunk. */
+    public Set<Integer> roots() {
+        for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 0; dz++) {
+            var square = new TreeSet<Integer>();
+            for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) square.add(logs.indexOf(origin, origin.offset(dx + x, 0, dz + z)));
+            if (square.first() >= 0) return Collections.unmodifiableSet(square);
+        }
+        return Set.of(logs.indexOf(origin, origin));
+    }
+    public BlockExtraction.Block sapling() { return new BlockExtraction.Block(species + "_sapling", Map.of("stage", "0")); }
     public ForestRegion owningRegion() { return ForestRegion.containing(origin); }
     public Set<ForestRegion> footprint() {
         var result = new TreeSet<ForestRegion>();

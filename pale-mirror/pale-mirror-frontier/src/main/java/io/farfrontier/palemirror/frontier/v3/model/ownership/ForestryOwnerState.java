@@ -21,6 +21,7 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
             requireWholeTree(tree.declaration(), operation, area);
             if (grant.kind() != SiteUseState.Kind.FORESTRY || !grant.area().equals(area.id()) || !area.knownBy().contains(grant.holder()))
                 throw new IllegalArgumentException("tree source lost its exact land grant");
+            surface = surface.map(value -> value.planted(ripeAt.isPresent()));
             surface.ifPresent(value -> value.require(tree));
         }
         public Source changed(ForestTree next, ForestrySurface image) {
@@ -32,6 +33,10 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
             return new Source(next, operation, area, grant, Optional.of(image), ripeAt.filter(ignored -> next.felled()));
         }
         private Source replanted(Optional<Long> ripe) { return new Source(tree, operation, area, grant, surface, ripe.filter(ignored -> tree.felled())); }
+        /** Its saplings stand in the loaded world and their time has come. */
+        public boolean ripeInSight(long tick) { return ripeAt.filter(due -> due <= tick).isPresent() && inSight() && surface.orElseThrow().rootsShown(tree); }
+        /** A replanted site in the loaded world. */
+        public boolean inSight() { return ripeAt.isPresent() && surface.filter(image -> !image.cold() && image.loading().isEmpty()).isPresent(); }
         /** Grown and unwatched: a loaded site first returns its saved image. */
         public boolean ripe(long tick) {
             return ripeAt.filter(due -> due <= tick).isPresent() && surface.filter(image -> image.cold() && image.loading().isEmpty()
@@ -75,7 +80,7 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
         if (!before.equals(sources.get(before.tree().declaration().id()))) throw new IllegalArgumentException("tree source changed during preparation");
         return new ForestryOwnerState(owner, Math.incrementExact(revision), ImmutableLookupMap.withEntry(sources, before.tree().declaration().id(), after), pending, nextReviewTick, workSequence, jobs);
     }
-    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented, JobChanged, ChildApplied, LogObserved, Regrown {
+    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented, JobChanged, ChildApplied, LogObserved, Regrown, SaplingsShown, SaplingLost, Fertilized {
         ForestryOwnerState apply(ForestryOwnerState state);
     }
     public record Offered(long expectedRevision, Pending proposal, long nextReviewTick) implements Change {
@@ -138,12 +143,39 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
     public record Regrown(Source expected, long tick) implements Change {
         public Regrown { Objects.requireNonNull(expected); }
         public ForestryOwnerState apply(ForestryOwnerState state) {
-            if (!expected.ripe(tick) || state.jobs().values().stream().flatMap(job -> job.work().stream())
+            boolean inSight = expected.ripeInSight(tick);
+            if (!inSight && !expected.ripe(tick) || state.jobs().values().stream().flatMap(job -> job.work().stream())
                     .anyMatch(work -> work.felling().tree().equals(expected.tree().reference())))
                 throw new IllegalArgumentException("tree growth overtook its time, its image or its last work");
             var tree = ForestTree.initial(expected.tree().declaration().nextGeneration());
             return state.replace(expected, new Source(tree, expected.operation(), expected.area(), expected.grant(),
-                    Optional.of(expected.surface().orElseThrow().grown(tree))));
+                    Optional.of(inSight ? expected.surface().orElseThrow().grownInSight(tree) : expected.surface().orElseThrow().grown(tree))));
+        }
+    }
+    /** The saplings of a replanted tree now stand where somebody can see them. */
+    public record SaplingsShown(Source expected, Set<Integer> roots) implements Change {
+        public SaplingsShown { Objects.requireNonNull(expected); roots = Set.copyOf(roots); }
+        public ForestryOwnerState apply(ForestryOwnerState state) {
+            if (!expected.inSight()) throw new IllegalArgumentException("sapling was set outside its replanted site");
+            return state.replace(expected, new Source(expected.tree(), expected.operation(), expected.area(), expected.grant(),
+                    Optional.of(expected.surface().orElseThrow().rooted(expected.tree(), roots)), expected.ripeAt()));
+        }
+    }
+    /** Somebody broke a sapling or built on its place: nothing grows here any more. */
+    public record SaplingLost(Source expected, int root) implements Change {
+        public SaplingLost { Objects.requireNonNull(expected); }
+        public ForestryOwnerState apply(ForestryOwnerState state) {
+            if (!expected.inSight() || !expected.tree().declaration().roots().contains(root)) throw new IllegalArgumentException("sapling loss names no replanted root");
+            var tree = expected.tree().external(root);
+            return state.replace(expected, expected.changed(tree, expected.surface().orElseThrow().uprooted(tree)));
+        }
+    }
+    /** Bone meal ends the wait, as it does for any sapling. */
+    public record Fertilized(Source expected, long tick) implements Change {
+        public Fertilized { Objects.requireNonNull(expected); }
+        public ForestryOwnerState apply(ForestryOwnerState state) {
+            if (!expected.inSight() || tick < 0 || expected.ripeAt().orElseThrow() <= tick) throw new IllegalArgumentException("fertilizer needs a growing sapling");
+            return state.replace(expected, expected.replanted(Optional.of(tick)));
         }
     }
     /** The next grown tree nobody works at. */
@@ -182,9 +214,12 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
     /** Only adopted common resource consequences can advance source membership. */
     public record ChildApplied(ForestryJob expected, long tick, Optional<Long> ripeAt) implements Change {
         public ChildApplied(ForestryJob expected, long tick) { this(expected, tick, Optional.empty()); }
-        /** The last log of a tree also sets its sapling, whose labour the visit already contained. */
-        public static ChildApplied settle(ForestryRules rules, ForestryJob job, long tick) {
-            return new ChildApplied(job, tick, rules.replanting().map(value -> Math.addExact(tick, value.growthTicks())));
+        /** The last log of a tree also sets its saplings, whose labour the visit already contained. A crown that
+         * dropped too few for this trunk leaves the place empty. */
+        public static ChildApplied settle(ForestryRules rules, ForestryOwnerState state, ForestryJob job, long tick) {
+            var tree = state.sources().get(job.work().orElseThrow().felling().tree().id()).tree().declaration();
+            return new ChildApplied(job, tick, rules.replanting().filter(value -> value.saplings(tree) >= tree.roots().size())
+                    .map(value -> Math.addExact(tick, value.growthTicks())));
         }
         public ChildApplied { Objects.requireNonNull(expected); Objects.requireNonNull(ripeAt); if (tick < 0 || ripeAt.filter(due -> due <= tick).isPresent()) throw new IllegalArgumentException("negative tree consequence tick"); }
         public ForestryOwnerState apply(ForestryOwnerState state) {

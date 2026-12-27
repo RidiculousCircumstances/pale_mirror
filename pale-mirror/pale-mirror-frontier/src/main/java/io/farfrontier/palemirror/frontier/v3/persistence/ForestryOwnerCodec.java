@@ -52,6 +52,10 @@ public final class ForestryOwnerCodec {
                 }
                 case ForestryOwnerState.ChildApplied value -> { out.writeByte(value.ripeAt().isPresent() ? 9 : 7); ForestryJobCodec.write(out, value.expected()); out.writeLong(value.tick());
                     if (value.ripeAt().isPresent()) out.writeLong(value.ripeAt().orElseThrow()); }
+                case ForestryOwnerState.SaplingsShown value -> { out.writeByte(11); source(out, value.expected()); out.writeByte(value.roots().size());
+                    for (int root : value.roots().stream().sorted().toList()) out.writeInt(root); }
+                case ForestryOwnerState.SaplingLost value -> { out.writeByte(12); source(out, value.expected()); out.writeInt(value.root()); }
+                case ForestryOwnerState.Fertilized value -> { out.writeByte(13); source(out, value.expected()); out.writeLong(value.tick()); }
                 case ForestryOwnerState.Regrown value -> { out.writeByte(10); source(out, value.expected()); out.writeLong(value.tick()); }
                 case ForestryOwnerState.SourcePresented value -> {
                     out.writeByte(5); source(out, value.expected()); column(out, value.column()); image(out, value.presented()); out.writeInt(value.conflicts().size());
@@ -80,6 +84,14 @@ public final class ForestryOwnerCodec {
             case 8 -> new ForestryOwnerState.LogObserved(source(in), in.readInt(), ExtractionSiteStateCodec.readBlock(in));
             case 9 -> new ForestryOwnerState.ChildApplied(ForestryJobCodec.read(in), in.readLong(), Optional.of(in.readLong()));
             case 10 -> new ForestryOwnerState.Regrown(source(in), in.readLong());
+            case 11 -> {
+                var expected = source(in); var roots = new HashSet<Integer>(); int count = in.readUnsignedByte();
+                if (count < 1 || count > 4) throw new IllegalArgumentException("invalid sapling count");
+                for (int i = 0; i < count; i++) roots.add(in.readInt());
+                yield new ForestryOwnerState.SaplingsShown(expected, roots);
+            }
+            case 12 -> new ForestryOwnerState.SaplingLost(source(in), in.readInt());
+            case 13 -> new ForestryOwnerState.Fertilized(source(in), in.readLong());
             default -> throw new IOException("unknown independent forestry event");
         });
     }

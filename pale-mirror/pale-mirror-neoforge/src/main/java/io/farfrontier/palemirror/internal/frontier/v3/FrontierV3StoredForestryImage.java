@@ -26,7 +26,7 @@ final class FrontierV3StoredForestryImage {
         attachments = raw.getCompound(net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY);
     }
     BlockExtraction.Block read(TreeDescriptor tree, int log) {
-        return FrontierV3MinecraftBlockExtraction.describe(blocks.block(tree.logs().position(tree.origin(), log)));
+        return FrontierV3TreeSaplings.describe(blocks.block(tree.logs().position(tree.origin(), log)));
     }
     /** Saved metadata must name this generation. A same-looking building log
      * is a different source, even when its old tree metadata survived. */
@@ -46,18 +46,13 @@ final class FrontierV3StoredForestryImage {
     }
     /** Logs that grew unseen get natural leaves around the top of the trunk, only into air of this column. */
     private void crown(TreeDescriptor tree, List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> grown) {
-        if (grown.isEmpty()) return;
-        int top = 0;
-        for (int log = 0; log < tree.logs().size(); log++) top = Math.max(top, tree.logs().position(tree.origin(), log).y());
-        for (var log : grown) if (log.y() >= top - 2 && log.y() > tree.origin().y())
-            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= 1; y++) {
-                int distance = Math.abs(x) + Math.abs(z) + y;
-                var position = log.offset(x, y, z);
-                if (distance == 0 || distance > (log.y() == top ? 2 : 3) || !ForestRegion.containing(position).equals(column)
-                        || !ForestrySurface.AIR.equals(FrontierV3MinecraftBlockExtraction.describe(blocks.block(position)))) continue;
-                blocks.set(position, FrontierV3MinecraftBlockExtraction.block(new BlockExtraction.Block(tree.species() + "_leaves",
-                        Map.of("distance", Integer.toString(distance), "persistent", "false", "waterlogged", "false"))));
-            }
+        FrontierV3TreeSaplings.crown(tree, grown).forEach((position, leaf) -> {
+            if (ForestRegion.containing(position).equals(column) && blocks.known(position.y()) && blocks.block(position).isAir()) blocks.set(position, leaf);
+        });
+    }
+    /** A sapling needs the soil a tree left; a place somebody rebuilt has none. */
+    private boolean soil(io.farfrontier.palemirror.frontier.v3.model.BlockPosition root) {
+        return blocks.known(root.y() - 1) && blocks.block(root.offset(0, -1, 0)).is(net.minecraft.tags.BlockTags.DIRT);
     }
     /** Logs cut unseen take along the natural leaves nothing else in this column holds, by the native rule: a leaf
      * needs a log within six leaf steps. On the column's border the holder may stand next door, so such a leaf stays
@@ -120,9 +115,12 @@ final class FrontierV3StoredForestryImage {
         for (var entry : frozen.saved().entrySet()) {
             int log = entry.getKey(); var position = tree.declaration().logs().position(tree.declaration().origin(), log);
             if (!ForestRegion.containing(position).equals(column)) continue;
-            var desired = ForestrySurface.desired(tree, log);
+            var desired = frozen.desired(tree, log);
             var actual = read(tree.declaration(), log);
-            if (desired.isEmpty() || !actual.equals(entry.getValue())) {
+            boolean sapling = desired.filter(tree.declaration().sapling()::equals).isPresent();
+            // The world may have kept a sapling whose receipt was lost with a crash.
+            if (sapling && actual.equals(desired.orElseThrow())) { presented.put(log, actual); continue; }
+            if (desired.isEmpty() || !actual.equals(entry.getValue()) || sapling && !soil(position)) {
                 if (conflicts.isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
                         "PMV3_FOREST_PREIMAGE_CONFLICT column={} tree={} log={} saved={} desired={} actual={}", column,
                         TreeReference.declaredBy(tree.declaration()), log, entry.getValue(), desired, actual);
@@ -130,7 +128,7 @@ final class FrontierV3StoredForestryImage {
             }
             if (!desired.orElseThrow().equals(entry.getValue())) {
                 blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
-                (tree.present(log) ? grown : cut).add(position);
+                if (tree.present(log)) grown.add(position); else if (!ForestrySurface.AIR.equals(entry.getValue())) cut.add(position);
             }
             presented.put(log, desired.orElseThrow());
         }

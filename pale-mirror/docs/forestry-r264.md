@@ -47,14 +47,30 @@ iron procurement or manufacture.
 
 ## Replanting (rules r15)
 
-`ForestryRules.Replanting` holds a growth time and the labour of one sapling.
-The visit that takes the last log of a tree also replants it; a tree partly
-lost to a stranger is not replanted, and building on the site ends the growth.
-After the growth time `ForestryOwnerState.Regrown` puts a new generation of the
-same tree ID on the same roots. Receipts of the felled generation stay valid
-for that generation only. Growth waits while the site's chunks are loaded; the
-grown logs and a crown of natural leaves appear at the next load. No sapling
-item or sapling block exists yet. Rules without this field never replant.
+`ForestryRules.Replanting` holds the growth time, the labour of one planting and
+the native chance of a falling leaf to drop a sapling. The number of saplings is
+drawn once per tree generation from its ID, so a watched and an unwatched tree
+give the same number. The visit that takes the last log sets one sapling at the
+origin, or four under a two by two trunk; a crown that dropped too few leaves
+the place empty. A tree partly lost to a stranger is not replanted.
+
+The sapling is a real block. `ForestrySurface.planted` makes it the expected
+image of the root: it appears at the next load after an unseen cut, or at once
+in a loaded chunk (`FrontierV3TreeSaplings`). A broken sapling, a rebuilt place
+or missing soil ends the planting (`SaplingLost`); nothing is written over it.
+After the growth time `Regrown` puts a new generation of the same tree ID on the
+same roots, watched or not. In sight it waits until the whole trunk has room and
+nobody stands in it. Native random growth of these saplings is held back; bone
+meal ends the wait (`Fertilized`). Receipts of the felled generation stay valid
+for that generation only. Rules without this field never replant.
+
+Leaves of a crown the settlement has just felled drop no saplings when they
+decay, because the count above already contains them. Surplus saplings are not
+yet items: nobody carries, stores or plants them elsewhere.
+
+An unseen cut takes its crown along: leaves without a log within six leaf steps
+go with the trunk, leaves on the chunk border get the native decay check, and
+placed leaves stay.
 
 ## Physical and background work
 
@@ -63,7 +79,7 @@ an exact bounded whole-tree consequence and continues to another tree or a
 warehouse. The axe's gesture/sound follows actual labour. Child effects remove
 logs top down; ordinary Minecraft loot determines supported native output.
 No duplicate item entities accompany canonical cargo credit. Vanilla owns
-subsequent leaf decay; neighbouring trees may keep some leaves alive.
+subsequent leaf decay in loaded chunks; neighbouring trees may keep some leaves alive.
 
 COLD uses the same source, labour, tool wear, cargo and consequence prefix.
 Returning HOT presents current depletion and actor position, without replaying

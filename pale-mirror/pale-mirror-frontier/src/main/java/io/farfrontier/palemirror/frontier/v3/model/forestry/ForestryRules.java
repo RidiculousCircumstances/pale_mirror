@@ -11,10 +11,22 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
                             ToolRequirement tool, List<TreeHarvestProfile> harvests, Optional<StarterEquipment> starterEquipment, Source source,
                             Optional<FoliageClearing> clearing, Optional<Replanting> replanting) {
     public enum Source { AUTHORED_PATCHES, NATIVE_TREES }
-    /** The woodcutter who takes a tree's last log sets its sapling. The next generation stands on the same roots after the growth time. */
-    public record Replanting(long growthTicks, int workUnits) {
-        public Replanting { if (growthTicks < 1 || workUnits < 1 || workUnits > 10_000) throw new IllegalArgumentException("invalid tree replanting"); }
-        String canonicalText() { return growthTicks + ":" + workUnits; }
+    /** The woodcutter who takes a tree's last log sets the saplings its crown dropped. The next generation stands on
+     * the same roots after the growth time. Chances are the native ones for a leaf that falls by itself. */
+    public record Replanting(long growthTicks, int workUnits, int leavesPerLog, int saplingPermille, Map<String, Integer> rarerSpecies) {
+        public Replanting {
+            rarerSpecies = Map.copyOf(rarerSpecies);
+            if (growthTicks < 1 || workUnits < 1 || workUnits > 10_000 || leavesPerLog < 1 || leavesPerLog > 64 || saplingPermille < 1 || saplingPermille > 1000
+                    || rarerSpecies.values().stream().anyMatch(chance -> chance < 1 || chance > 1000)) throw new IllegalArgumentException("invalid tree replanting");
+        }
+        /** Saplings from the crown of this one generation. The same tree always gives the same number, watched or not. */
+        public int saplings(TreeDescriptor tree) {
+            int leaves = Math.clamp((long) tree.logs().size() * leavesPerLog, 40, 200), chance = rarerSpecies.getOrDefault(tree.species(), saplingPermille), found = 0;
+            var draw = new java.util.SplittableRandom(tree.id().value().getMostSignificantBits() * 31 + tree.id().value().getLeastSignificantBits() + 0x9E3779B97F4A7C15L * tree.generation());
+            for (int leaf = 0; leaf < leaves; leaf++) if (draw.nextInt(1000) < chance) found++;
+            return found;
+        }
+        String canonicalText() { return growthTicks + ":" + workUnits + ":" + leavesPerLog + ":" + saplingPermille + ":" + new TreeMap<>(rarerSpecies); }
     }
     /** Leaves a woodcutter may cut to reach a covered trunk. They yield nothing. */
     public record FoliageClearing(int maximumBlocks, List<String> foliage) {

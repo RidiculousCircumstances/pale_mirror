@@ -150,6 +150,79 @@ public final class FrontierV3ForestryObservationGameTests {
             helper.assertTrue(state.isAir() || state.getValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE)==7,"the leaf still counts on a trunk that is gone: "+at);
         }});
     }
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=20)
+    public static void aFelledTreeShowsASaplingOnLoadingOnlyWhereItCanStand(GameTestHelper helper) {
+        var column=new ForestRegion(0,0);var chunk=new net.minecraft.world.level.ChunkPos(0,0);var origin=new BlockPosition(8,68,8);
+        for(var soil:List.of(Blocks.DIRT,Blocks.STONE_BRICKS)) {
+            var before=new FrontierV3StoredBlockImage(savedAir(chunk),chunk);before.set(origin.offset(0,-1,0),soil.defaultBlockState());
+            for(int y=0;y<5;y++)before.set(origin.offset(0,y,0),Blocks.OAK_LOG.defaultBlockState());
+            var tree=felled(ForestTree.initial(oak(origin)));var saved=new HashMap<Integer,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+            for(int log=0;log<5;log++)saved.put(log,tree.declaration().logs().block(log));
+            var frozen=new io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface(tree.reference(),1,saved,Set.of(),true,true).beginLoad(tree,column);
+            var shown=new FrontierV3StoredForestryImage(before.image(),column).project(tree,frozen);
+            var after=new FrontierV3StoredBlockImage(shown.raw(),chunk);
+            helper.assertTrue(after.block(origin).is(soil==Blocks.DIRT?Blocks.OAK_SAPLING:Blocks.OAK_LOG) && after.block(origin.offset(0,1,0)).isAir(),"root on "+soil+" shows "+after.block(origin));
+            helper.assertTrue(shown.conflicts().isEmpty()==(soil==Blocks.DIRT),"a place without soil loses its planting");
+            helper.assertTrue(!frozen.loaded(tree,column,shown.presented(),shown.conflicts()).source().felled()==(soil!=Blocks.DIRT),"the owner agrees with the world");
+        }
+        helper.succeed();
+    }
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=40)
+    public static void aSaplingInSightIsSetAndGrowsIntoTheSameTreeOnlyWithRoom(GameTestHelper helper) {
+        var level=helper.getLevel();var at=helper.absolutePos(new BlockPos(1,12,1));level.setBlock(at.below(),Blocks.DIRT.defaultBlockState(),3);
+        var origin=new BlockPosition(at.getX(),at.getY(),at.getZ());var tree=felled(ForestTree.initial(oak(origin)));
+        var saved=new HashMap<Integer,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+        for(int log=0;log<5;log++)saved.put(log,io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface.AIR);
+        var home=new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1");
+        var area=new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("area:forestry"),
+                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.FORESTRY,
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(origin,origin.offset(0,4,0)),Set.of(home));
+        var source=new io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryOwnerState.Source(tree,
+                new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(area.kind(),area.id()),area,
+                new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Grant(area.id(),area.kind(),home,1),
+                Optional.of(new io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface(tree.reference(),1,saved,Set.of(),false,true)),Optional.of(1L));
+        var set=FrontierV3TreeSaplings.plant(level,source);
+        helper.assertTrue(level.getBlockState(at).is(Blocks.OAK_SAPLING) && set.orElseThrow() instanceof io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryOwnerState.SaplingsShown,
+                "a real sapling stands at the root, not "+level.getBlockState(at)+" on "+level.getBlockState(at.below())+": "+set.orElseThrow().getClass().getSimpleName());
+        level.setBlock(at.above(3),Blocks.GLASS.defaultBlockState(),3);
+        helper.assertTrue(!FrontierV3TreeSaplings.grow(level,tree.declaration()) && level.getBlockState(at).is(Blocks.OAK_SAPLING),"a covered sapling waits");
+        level.setBlock(at.above(3),Blocks.AIR.defaultBlockState(),3);
+        helper.assertTrue(FrontierV3TreeSaplings.grow(level,tree.declaration()),"with room it grows");
+        for(int y=0;y<5;y++)helper.assertTrue(level.getBlockState(at.above(y)).is(Blocks.OAK_LOG),"log "+y);
+        helper.assertTrue(level.getBlockState(at.above(5)).is(Blocks.OAK_LEAVES),"the crown closes over the trunk");
+        level.setBlock(at,Blocks.STONE.defaultBlockState(),3);
+        helper.assertTrue(FrontierV3TreeSaplings.plant(level,source).orElseThrow() instanceof io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryOwnerState.SaplingLost
+                && level.getBlockState(at).is(Blocks.STONE),"a place somebody built on is given up, not overwritten");
+        for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)for(int y=-1;y<=6;y++)level.setBlock(at.offset(x,y,z),Blocks.AIR.defaultBlockState(),2);
+        helper.succeed();
+    }
+    /** Without this the native decay of a crown would hand out saplings the woodcutter was already credited with. */
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=20)
+    public static void decayingLeavesAndNativeGrowthPassThroughTheirEvents(GameTestHelper helper) {
+        var level=helper.getLevel();var at=helper.absolutePos(new BlockPos(1,2,1));var drops=new int[1];var growth=new int[1];
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.BlockDropsEvent> fallen=event->{if(event.getBreaker()==null && event.getPos().equals(at))drops[0]++;};
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.BlockGrowFeatureEvent> grown=event->{if(event.getPos().equals(at)){growth[0]++;event.setCanceled(true);}};
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.level.BlockDropsEvent.class,fallen);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.level.BlockGrowFeatureEvent.class,grown);
+        try {
+            level.setBlock(at,leaf(7,false),2);level.getBlockState(at).randomTick(level,at,level.random);
+            level.setBlock(at.below(),Blocks.DIRT.defaultBlockState(),3);
+            var sapling=Blocks.OAK_SAPLING.defaultBlockState().setValue(net.minecraft.world.level.block.SaplingBlock.STAGE,1);level.setBlock(at,sapling,2);
+            ((net.minecraft.world.level.block.SaplingBlock)Blocks.OAK_SAPLING).advanceTree(level,at,sapling,level.random);
+            helper.assertTrue(drops[0]==1,"a decaying leaf announces its drops");
+            helper.assertTrue(growth[0]==1 && level.getBlockState(at).is(Blocks.OAK_SAPLING),"native growth can be held back");
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(fallen);net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(grown);
+            level.setBlock(at,Blocks.AIR.defaultBlockState(),2);
+        }
+        helper.succeed();
+    }
+    private static TreeDescriptor oak(BlockPosition origin) {
+        var material=FrontierV3MinecraftBlockExtraction.describe(Blocks.OAK_LOG.defaultBlockState());
+        var logs=new HashMap<BlockPosition,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+        for(int y=0;y<5;y++)logs.put(origin.offset(0,y,0),material);
+        return new TreeDescriptor(new TreeId(UUID.randomUUID()),1,"minecraft:tree_feature","minecraft:oak",origin,TreeBlocks.capture(origin,logs));
+    }
     private static ForestTree felled(ForestTree tree) {
         for(int log=0;log<tree.declaration().logs().size();log++)tree=tree.extract(log,"test-cut:"+log);
         return tree;

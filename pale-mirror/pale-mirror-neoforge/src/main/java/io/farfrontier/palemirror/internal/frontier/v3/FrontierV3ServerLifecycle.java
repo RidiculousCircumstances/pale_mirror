@@ -43,6 +43,16 @@ public final class FrontierV3ServerLifecycle {
         var host = FrontierV3PersistentHosts.get(level.getServer());
         return host != null && host.blocksNativeCropGrowth(position);
     }
+    public static boolean ownsSapling(ServerLevel level, net.minecraft.core.BlockPos position, boolean fertilized) {
+        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return false;
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        return host != null && host.ownsSapling(position, fertilized);
+    }
+    public static boolean gatheredCrown(ServerLevel level, net.minecraft.core.BlockPos position, String leaves) {
+        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return false;
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        return host != null && host.gatheredCrown(position, leaves);
+    }
     public static boolean ownsPhysicalWorld(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
         return v3LaunchOwnsPhysicalWorld();

@@ -73,7 +73,7 @@ final class SettlementCut extends SettlementWork {
         }
         if (!completion.result().observe(Optional.of(owners.stock()), Optional.of(item())).ready())
             throw new IllegalStateException("missing published wear or timber receipt");
-        forest.publish(ForestryOwnerState.ChildApplied.settle(opening.state.world.ruleset().forestry(), actual, now));
+        forest.publish(ForestryOwnerState.ChildApplied.settle(opening.state.world.ruleset().forestry(), forest.state(), actual, now));
         var settled = job();
         var prior = settled.work().orElseThrow();
         audit.add(Map.of("tick", now, "applied", prior.applied(), "tree", prior.felling().tree().id().toString(), "clearing", prior.felling().clearing(),
