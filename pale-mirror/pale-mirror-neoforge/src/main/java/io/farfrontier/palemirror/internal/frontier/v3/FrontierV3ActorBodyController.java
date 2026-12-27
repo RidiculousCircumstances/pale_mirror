@@ -48,20 +48,19 @@ final class FrontierV3ActorBodyController {
     record BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry requester,
                         FrontierV3ActorOwnerBinding binding, List<SurfaceAnchor> surfaces,
                         FrontierV3NavigationScope scope,
-                        BiFunction<ServerLevel, BlockPos, BlockPos> standing,
                         java.util.function.Function<SurfaceAnchor, FrontierV3BodyPlacement.Permission> placementPermission,
                         NewBodyProjection projection,
                         java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.BodyPosition> retainedSpatialPose) {
         BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry requester,
                      FrontierV3ActorOwnerBinding binding, List<SurfaceAnchor> surfaces,
-                     FrontierV3NavigationScope scope, BiFunction<ServerLevel, BlockPos, BlockPos> standing,
+                     FrontierV3NavigationScope scope,
                      java.util.function.Function<SurfaceAnchor, FrontierV3BodyPlacement.Permission> placementPermission, NewBodyProjection projection) {
-            this(requester, binding, surfaces, scope, standing, placementPermission, projection, java.util.Optional.empty());
+            this(requester, binding, surfaces, scope, placementPermission, projection, java.util.Optional.empty());
         }
         BirthRequest {
             FrontierV3ActorCarrierComposition.requireRole(requester, FrontierV3ActorCarrierComposition.Role.ADOPTER);
             Objects.requireNonNull(binding); Objects.requireNonNull(scope);
-            Objects.requireNonNull(standing); Objects.requireNonNull(placementPermission); Objects.requireNonNull(projection);
+            Objects.requireNonNull(placementPermission); Objects.requireNonNull(projection);
             Objects.requireNonNull(retainedSpatialPose);
             surfaces = List.copyOf(surfaces);
             if (surfaces.isEmpty()) throw new IllegalArgumentException("body birth requires an explicit placement zone");
@@ -220,6 +219,9 @@ final class FrontierV3ActorBodyController {
         if (!navigationProfile.matchesDimensions(body.getBbWidth(), body.getBbHeight()))
             throw new IllegalStateException("declared navigation profile differs from Minecraft body: " + declaration.actorId()
                     + "; declared=" + navigationProfile + "; actual=" + body.getBbWidth() + "x" + body.getBbHeight());
+        // The same shapes that recorded this pose on departure decide whether it can be taken again: a body
+        // that went cold beside an open door or trapdoor must be able to return there.
+        BiFunction<ServerLevel, BlockPos, BlockPos> standing = (world, at) -> FrontierV3StandingPosition.aboveExactFloor(world, at, navigationProfile);
         var surfaces = request.surfaces();
         var permission = request.placementPermission();
         var retainedContact = actor.coldContact().or(() -> actor.departurePose()
@@ -241,7 +243,7 @@ final class FrontierV3ActorBodyController {
             if (!actor.body().equals(pose)) return Result.CONFLICT;
             var contact = reconstructionContact(pose, facts.reconstructionGeometry().get(), navigationProfile, surface -> {
                 var support = new BlockPos(surface.x(), surface.y(), surface.z());
-                return support.above().equals(request.standing().apply(level, support))
+                return support.above().equals(standing.apply(level, support))
                         && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface, navigationProfile.width()).y >= pose.y()
                             && FrontierV3SemanticMovement.point(level, surface, navigationProfile.width()).y < pose.y() + 1.0D);
             });
@@ -270,7 +272,7 @@ final class FrontierV3ActorBodyController {
         }else{
         var assessed = retainedContact.isPresent()
                 ? FrontierV3BodyPlacement.assessRetained(level, body, retainedContact.orElseThrow(), navigationProfile, request.scope(), permission)
-                : FrontierV3BodyPlacement.assess(level, body, surfaces, request.scope(), request.standing(), permission);
+                : FrontierV3BodyPlacement.assess(level, body, surfaces, request.scope(), standing, permission);
         var placement = assessed.surface();
         if (placement.isEmpty()) {
             FrontierV3PhysicalWaitTrace.admission(level,declaration.actorId(),"birth-placement:"+assessed.rejections().stream().limit(8).toList());

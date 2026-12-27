@@ -376,7 +376,7 @@ final class FrontierV3ResidentBodies {
         var result = FrontierV3ActorBodyController.materialize(level, facts,
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.RESIDENT_BODY,
                     FrontierV3ActorOwnerBinding.body(declaration), placement.surfaces(), placement.scope(),
-                    FrontierV3StandingPosition::aboveExactFloor, candidate -> supportAdmission.test(actor, candidate)
+                    candidate -> supportAdmission.test(actor, candidate)
                         ? placement.permission(candidate) : FrontierV3BodyPlacement.Permission.exact(false), nativeBody -> {
                         nativeBody.setCustomName(Component.literal(ResidentNames.create(bootstrap.seed(), actor)));
                         nativeBody.setCustomNameVisible(true); return true;

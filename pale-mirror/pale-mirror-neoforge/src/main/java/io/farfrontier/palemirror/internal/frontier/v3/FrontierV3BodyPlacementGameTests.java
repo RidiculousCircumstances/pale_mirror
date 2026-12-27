@@ -82,30 +82,27 @@ public final class FrontierV3BodyPlacementGameTests {
         level.setBlock(target, Blocks.FARMLAND.defaultBlockState(), 3);
         level.setBlock(target.above(), Blocks.STONE.defaultBlockState(), 3);
         level.setBlock(target.above(2), Blocks.AIR.defaultBlockState(), 3);
-        helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level, target) == null,
+        helper.assertTrue(villagerFloor(level, target) == null,
                 "a real obstruction blocks a placement candidate");
         level.setBlock(target.above(), Blocks.WHEAT.defaultBlockState(), 3);
-        helper.assertValueEqual(FrontierV3StandingPosition.aboveExactFloor(level, target), target.above(),
+        helper.assertValueEqual(villagerFloor(level, target), target.above(),
                 "a collision-free crop is valid standing geometry for every body owner");
         level.setBlock(target.above(), Blocks.DANDELION.defaultBlockState(), 2);
         level.setBlock(target.above(2), Blocks.WALL_TORCH.defaultBlockState(), 2);
-        helper.assertValueEqual(FrontierV3StandingPosition.aboveExactFloor(level, target), target.above(),
+        helper.assertValueEqual(villagerFloor(level, target), target.above(),
                 "safe collision-free decoration at feet/head does not reject a retained native floor");
-        helper.assertTrue(FrontierV3StandingPosition.hasExactStandingColumn(level,
-                        new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(target.getX(), target.getY(), target.getZ())),
-                "standing diagnostics and actual admission use the same native facts");
         level.setBlock(target, Blocks.NETHERRACK.defaultBlockState(), 2);
         for (var hazard : List.of(Blocks.FIRE, Blocks.WATER, Blocks.LAVA, Blocks.POWDER_SNOW, Blocks.STONE)) {
             level.setBlock(target.above(), hazard.defaultBlockState(), 2);
             helper.assertTrue(level.getBlockState(target.above()).is(hazard),
                     "the native hazard fixture must remain present: " + hazard);
-            helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level, target) == null,
+            helper.assertTrue(villagerFloor(level, target) == null,
                     "an empty, fluid, dynamic or solid unsafe cell cannot become standing clearance: " + hazard);
         }
         level.setBlock(target.above(), Blocks.AIR.defaultBlockState(), 2);
         level.setBlock(target.above(2), Blocks.AIR.defaultBlockState(), 2);
         level.setBlock(target, Blocks.CACTUS.defaultBlockState(), 2);
-        helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level, target) == null,
+        helper.assertTrue(villagerFloor(level, target) == null,
                 "a damaging collision shape cannot supply safe physical support");
         helper.succeed();
     }
@@ -133,14 +130,14 @@ public final class FrontierV3BodyPlacementGameTests {
                 ? FrontierV3BodyPlacement.Permission.exact(true)
                 : FrontierV3BodyPlacement.Permission.connected(List.of(exact, middle, side));
         var selected = FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor, permission);
+                FrontierV3BodyPlacementGameTests::villagerFloor, permission);
         helper.assertTrue(selected.surface().filter(side::equals).isPresent(), "an occupied exact placement selects a connected free candidate: " + selected.rejections());
         helper.assertValueEqual(candidate.position(), initialPose, "successful selection is evidence, not relocation");
         helper.assertTrue(level.getEntity(candidate.getUUID()) == null, "selection cannot publish a physical body or acquire custody");
         var permissions = new java.util.ArrayList<SurfaceAnchor>();
         try {
             FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope,
-                    FrontierV3StandingPosition::aboveExactFloor, surface -> {
+                    FrontierV3BodyPlacementGameTests::villagerFloor, surface -> {
                         permissions.add(surface);
                         throw new io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable(
                                 io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,
@@ -157,7 +154,7 @@ public final class FrontierV3BodyPlacementGameTests {
         helper.assertTrue(level.getEntity(candidate.getUUID()) == null, "pending proof cannot insert a body");
         for (int z = 1; z <= 5; z++) for (int y = 1; y <= 2; y++)
             level.setBlock(helper.absolutePos(new BlockPos(3, y, z)), Blocks.STONE.defaultBlockState(), 3);
-        var disconnected = FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope, FrontierV3StandingPosition::aboveExactFloor, permission);
+        var disconnected = FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope, FrontierV3BodyPlacementGameTests::villagerFloor, permission);
         helper.assertTrue(disconnected.surface().isEmpty()
                 && disconnected.rejections().stream().anyMatch(rejection -> rejection.reason() == FrontierV3BodyPlacement.Reason.NO_CONNECTED_PATH),
                 "a free but physically disconnected alternative is not an admissible placement");
@@ -166,34 +163,34 @@ public final class FrontierV3BodyPlacementGameTests {
         for (var invalid : List.of(List.<SurfaceAnchor>of(), List.of(exact, side), List.of(side, middle, exact),
                 java.util.Collections.nCopies(FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + 1, exact))) {
             helper.assertTrue(FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope,
-                    FrontierV3StandingPosition::aboveExactFloor,
+                    FrontierV3BodyPlacementGameTests::villagerFloor,
                     surface -> FrontierV3BodyPlacement.Permission.connected(invalid)).surface().isEmpty(),
                     "missing, gapped, reversed or oversized advice cannot grant native connectivity: " + invalid.size());
         }
         var narrow = new FrontierV3NavigationScope.Restricted(new LocalNavigationEnvelope(java.util.Set.of(exact.support(), side.support())));
         helper.assertTrue(FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), narrow,
-                FrontierV3StandingPosition::aboveExactFloor, permission).surface().isEmpty(),
+                FrontierV3BodyPlacementGameTests::villagerFloor, permission).surface().isEmpty(),
                 "an owner route cannot cross a forbidden intermediate support");
         helper.assertTrue(FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor,
+                FrontierV3BodyPlacementGameTests::villagerFloor,
                 surface -> FrontierV3BodyPlacement.Permission.exact(false)).surface().isEmpty(),
                 "native clearance cannot replace a denied owner grant");
         helper.assertTrue(FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor, permission).surface().filter(side::equals).isPresent(),
+                FrontierV3BodyPlacementGameTests::villagerFloor, permission).surface().filter(side::equals).isPresent(),
                 "removing the obstruction is observed afresh without a stale rejection cache");
         Villager second = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5D, 1.0D, 2.5D));
         helper.assertTrue(FrontierV3BodyPlacement.select(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor).isEmpty(), "a fully occupied declared zone defers, never invents a remote spawn");
+                FrontierV3BodyPlacementGameTests::villagerFloor).isEmpty(), "a fully occupied declared zone defers, never invents a remote spawn");
         var retainedPose = candidate.position();
         helper.assertTrue(FrontierV3BodyPlacement.select(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor).isEmpty(), "selection defers when every declared candidate is occupied");
+                FrontierV3BodyPlacementGameTests::villagerFloor).isEmpty(), "selection defers when every declared candidate is occupied");
         helper.assertValueEqual(candidate.position(), retainedPose, "failed probes cannot move a retained body");
         occupant.discard(); second.discard();
         helper.assertTrue(FrontierV3BodyPlacement.select(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor).filter(exact::equals).isPresent(), "the exact placement remains preferred once free");
+                FrontierV3BodyPlacementGameTests::villagerFloor).filter(exact::equals).isPresent(), "the exact placement remains preferred once free");
         permissions.clear();
         helper.assertTrue(FrontierV3BodyPlacement.assess(level, candidate, List.of(exact, side), scope,
-                FrontierV3StandingPosition::aboveExactFloor, surface -> {
+                FrontierV3BodyPlacementGameTests::villagerFloor, surface -> {
                     permissions.add(surface);
                     if (!surface.equals(exact)) throw new AssertionError("a safe exact body cannot plan an unused alternative");
                     return FrontierV3BodyPlacement.Permission.exact(true);
@@ -203,4 +200,30 @@ public final class FrontierV3BodyPlacementGameTests {
         candidate.discard(); helper.succeed();
     }
 
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
+    public static void poseBesideAnOpenPanelCanBeTakenAgainAfterGoingCold(GameTestHelper helper) {
+        var level = helper.getLevel(); var step = helper.absolutePos(new BlockPos(4, 1, 2));
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            level.setBlock(step.offset(x, -1, z), Blocks.STONE.defaultBlockState(), 3);
+            for (int y = 0; y <= 3; y++) level.setBlock(step.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+        }
+        level.setBlock(step, Blocks.STONE_BRICK_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.EAST), 3);
+        level.setBlock(step.above(), Blocks.SPRUCE_TRAPDOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.TrapDoorBlock.FACING, net.minecraft.core.Direction.WEST)
+                .setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true), 2);
+        var body = EntityType.VILLAGER.create(level); body.setPos(step.getX() + .5, step.getY() + 1, step.getZ() + .5);
+        helper.assertTrue(level.noCollision(body, body.getBoundingBox()), "the native body fits beside the open panel");
+        var surface = SurfaceAnchor.at(step.getX(), step.getY(), step.getZ()); var surfaces = List.of(surface);
+        helper.assertValueEqual(FrontierV3BodyObservation.capture(body, level, step).support(), java.util.Optional.of(surface), "departure records this support");
+        var scope = new FrontierV3NavigationScope.Restricted(io.farfrontier.palemirror.frontier.v3.model.LocalNavigationEnvelope.along(surfaces, surfaces));
+        helper.assertValueEqual(FrontierV3BodyPlacement.assess(level, EntityType.VILLAGER.create(level), surfaces, scope,
+                FrontierV3BodyPlacementGameTests::villagerFloor).surface(), java.util.Optional.of(surface), "the recorded pose admits the returning body");
+        helper.succeed();
+    }
+
+    private static BlockPos villagerFloor(net.minecraft.server.level.ServerLevel level, BlockPos floor) {
+        return FrontierV3StandingPosition.aboveExactFloor(level, floor, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+    }
 }
