@@ -786,7 +786,9 @@ final class FrontierV3OwnedFieldWork {
             ActivityTrace.record(home.traceScope, job.admission().successor(), "field-tool-return", ActivityTrace.Kind.DECISION,
                     available.map(space -> space ? "READY" : "RESELECTING").orElse("WAITING"), "RECEIVER_CAPACITY", job.toolReturn().endpoint().containerId().value(),
                     level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("item", item.owner().subject().value()));
-            if (FrontierV3OwnedEquipmentReceiving.needsReselection(available,
+            returnDestination = FrontierV3OwnedEquipmentReceiving.here(level, environment, bindings, resources, body, item, job.toolReturn().endpoint(), hot.isPresent())
+                    .map(endpoint -> new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0)));
+            if (returnDestination.isEmpty() && FrontierV3OwnedEquipmentReceiving.needsReselection(available,
                     navigator == null ? Optional.empty() : navigator.movementFailure(environment.geometry()))) {
                 var receiving = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> home.wake(actor)));
                 if (navigator != null) navigator.routeRefusal(environment.geometry()).ifPresent(value -> receiving.rejectContact(value, environment.geometry(), level.getGameTime()));

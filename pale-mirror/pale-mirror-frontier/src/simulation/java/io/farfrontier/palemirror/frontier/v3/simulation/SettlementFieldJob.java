@@ -164,7 +164,7 @@ final class SettlementFieldJob extends SettlementWork {
     private Optional<CultivationJob.ToolReturn> returning(CultivationJob task) {
         if (task.equipment().isEmpty() || task.toolRequest().isPresent()
                 || task.phase() != CultivationJob.Phase.TO_RETURN_TOOL && task.phase() != CultivationJob.Phase.RETURN_TOOL) return Optional.empty();
-        return toolReceiver(task.toolReturn().endpoint())
+        return toolHome(task.toolReturn().endpoint())
                 .map(endpoint -> new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0)));
     }
 

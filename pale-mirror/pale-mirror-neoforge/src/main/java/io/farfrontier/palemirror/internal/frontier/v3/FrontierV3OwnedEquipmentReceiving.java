@@ -49,6 +49,15 @@ final class FrontierV3OwnedEquipmentReceiving {
         clear(); retryAfter = tick;
     }
     FrontierV3OwnedEquipmentReceiving(Runnable ready) { this.ready = ready; }
+    /** The store a finished worker already stands at, with room seen in its current owners. */
+    static Optional<ShipmentEndpoint> here(net.minecraft.server.level.ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle resources,
+            ActorBodyOwnerState body, ExactEquipmentState item, ShipmentEndpoint current, boolean hot) {
+        if (body.travel().isPresent()) return Optional.empty();
+        return EquipmentReceivingSearch.here(environment.geometry().bootstrap().ruleset(), body.body().location().supportingSurface(), current, item,
+                resources.sources.values(), endpoint -> FrontierV3OwnedEquipmentTransactions
+                        .receiverAvailable(level, bindings, resources, item, endpoint, hot).orElse(false));
+    }
     /** Capacity is read from current physical/exact/fungible owners before
      * searching. A full or unknown source is not a usable replacement visit. */
     Optional<ShipmentEndpoint> advanceAvailable(net.minecraft.server.level.ServerLevel level, FrontierV3ResidentEnvironment environment,

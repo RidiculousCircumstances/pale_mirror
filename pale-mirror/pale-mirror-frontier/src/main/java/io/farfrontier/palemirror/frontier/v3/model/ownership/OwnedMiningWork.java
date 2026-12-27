@@ -326,6 +326,13 @@ public final class OwnedMiningWork {
                 return job.transition(fits ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
                         Optional.empty(), Optional.of(work), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
             }
+            var opening = stock == null ? Optional.<ExtractionLayout.Cell>empty() : openingCut(rules, job, source, tool.item(), stock.resources());
+            if (opening.isPresent()) {
+                var work = MiningJob.prepare(source, opening.orElseThrow(), prior.targetCell(), job.admission().successor(), job.id(), rules, tick);
+                return job.transition(MiningJob.Phase.TO_FACE, Optional.empty(),
+                        Optional.of(prior.sourceUse().isPresent() ? work.source(prior.sourceUse().orElseThrow()) : work),
+                        job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
+            }
             var filling = stock == null ? Optional.<ExtractionLayout.Cell>empty() : fillingCut(rules, job, source, tool.item(), stock.resources());
             if (filling.isPresent()) {
                 var cut = filling.orElseThrow();
@@ -337,6 +344,19 @@ public final class OwnedMiningWork {
         }
         return job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(),
                 job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
+    }
+    /** The order changed while the miner was still clearing rock in front of its ore. Under common work the
+     * passage already begun is finished to that one ore, or the next visit walks here again for the same rock.
+     * Only a worker with empty pockets continues; the ore itself ends this rule. */
+    static Optional<ExtractionLayout.Cell> openingCut(FrontierRuleset rules, MiningJob job, ExtractionOwnerState.Source source,
+            ExactItemStack tool, FungibleResourceLedger resources) {
+        var prior = job.work().orElseThrow();
+        if (rules.labour().commonWork().isEmpty() || !prior.extraction().output().isEmpty() || job.loadedCargo(resources).isPresent()) return Optional.empty();
+        var ahead = source.deposit().remainingCuts(prior.targetCell());
+        return source.deposit().available(Set.of()).stream()
+                .filter(cell -> ahead.contains(cell.id()) && rules.tools().serviceable(tool, cell.definition().toolRequirement()))
+                .min(Comparator.<ExtractionLayout.Cell>comparingLong(cell -> prior.station().manhattanDistance(cell.workstation()))
+                        .thenComparingLong(ExtractionLayout.Cell::id));
     }
     /** The order is met, but the walk home is the same for one block as for a lot of them. A miner who holds
      * less than the declared lot cuts more of the same product in this mine; no other product or mine is opened. */

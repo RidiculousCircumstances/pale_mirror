@@ -96,6 +96,12 @@ class MiningClearingTest {
         assertTrue(OwnedMiningWork.followingCut(rules, finished, opened, used.item(), false, Map.of("minecraft:dirt", 1L)).isEmpty(),
                 "bringing up soil needs a free pocket");
         assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.ChildApplied(restored, 12).apply(after), "the same clearing cannot be charged twice");
+        // The order can vanish while bare rock is being cleared. Common work still finishes this passage to its ore.
+        var common = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15");
+        assertEquals(finished.targetCell(), OwnedMiningWork.openingCut(common, after.jobs().get(actor), opened, used.item(), borrowed.resources())
+                .orElseThrow().id(), "the next cut leads to the same ore");
+        assertTrue(OwnedMiningWork.openingCut(rules, after.jobs().get(actor), opened, used.item(), borrowed.resources()).isEmpty(),
+                "earlier rules still walk home at once");
         // After an intermediate delivery the next cut is still unpaid. Resume
         // the same authority/tool loan, including across a saved-world roundtrip.
         var authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(mine, Set.of(ActorActivityKind.EXTRACTION))).opened(acquire);

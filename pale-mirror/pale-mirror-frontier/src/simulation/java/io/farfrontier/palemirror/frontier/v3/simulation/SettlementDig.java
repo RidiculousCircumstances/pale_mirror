@@ -192,7 +192,7 @@ final class SettlementDig extends SettlementWork {
 
     private Optional<ShipmentEndpoint> returning(MiningJob task) {
         return task.toolRequest().isEmpty() && (task.phase() == MiningJob.Phase.TO_RETURN_TOOL || task.phase() == MiningJob.Phase.RETURN_TOOL)
-                ? toolReceiver(task.toolReturn()) : Optional.empty();
+                ? toolHome(task.toolReturn()) : Optional.empty();
     }
 
     private void authorize() {

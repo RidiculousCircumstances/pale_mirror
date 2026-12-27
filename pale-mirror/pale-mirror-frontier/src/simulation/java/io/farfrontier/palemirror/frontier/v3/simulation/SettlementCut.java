@@ -270,7 +270,7 @@ final class SettlementCut extends SettlementWork {
 
     private Optional<ShipmentEndpoint> returning(ForestryJob task) {
         return task.toolRequest().isEmpty() && (task.phase() == ForestryJob.Phase.TO_RETURN_TOOL || task.phase() == ForestryJob.Phase.RETURN_TOOL)
-                ? toolReceiver(task.toolReturn()) : Optional.empty();
+                ? toolHome(task.toolReturn()) : Optional.empty();
     }
 
     private void authorize() {

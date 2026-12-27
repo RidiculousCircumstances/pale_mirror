@@ -39,6 +39,17 @@ class FrontierV3EquipmentReceiverAvailabilityTest {
         assertEquals(new InventoryCustody.Actor(ACTOR), f.item().item().custody(), "advice cannot deposit or release the carried item");
     }
 
+    @Test void aFinishedWorkerLeavesTheToolInTheStoreUnderfoot() {
+        var f = fixture(false); var common = FrontierRulesets.withCommonWork(FrontierRulesets.installed("frontier-v3-natural-solo-30-r14"), "test-common-work");
+        var stores = f.stock().sources.values(); var here = StorageInteractionStations.potential(new BlockPosition(0, 64, 0)).getFirst();
+        var issuer = f.endpoint().withStation(SurfaceAnchor.at(40, 63, 0));
+        assertEquals(Optional.of(f.endpoint().withStation(here)), EquipmentReceivingSearch.here(common, here, issuer, f.item(), stores, endpoint -> true));
+        assertTrue(EquipmentReceivingSearch.here(common, here, issuer, f.item(), stores, endpoint -> false).isEmpty(), "a full store keeps the current return");
+        assertTrue(EquipmentReceivingSearch.here(common, SurfaceAnchor.at(20, 63, 0), issuer, f.item(), stores, endpoint -> true).isEmpty(), "a store elsewhere is not at hand");
+        assertTrue(EquipmentReceivingSearch.here(common, here, f.endpoint().withStation(here), f.item(), stores, endpoint -> true).isEmpty(), "the return is already here");
+        assertTrue(EquipmentReceivingSearch.here(FrontierRulesets.installed("frontier-v3-natural-solo-30-r14"), here, issuer, f.item(), stores, endpoint -> true).isEmpty(), "earlier rules are unchanged");
+    }
+
     @Test void fullDetachedReceiverIsRejectedAndLoadingIsAWait() {
         var full = fixture(true);
         assertEquals(Optional.of(false), FrontierV3OwnedEquipmentTransactions.receiverAvailable(null, full.bindings(), full.stock(), full.item(), full.endpoint(), false));

@@ -31,6 +31,18 @@ public final class EquipmentReceivingSearch {
         return ResourceStorageSelection.permits(container, item.item().economicOwnerId(), item.item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE));
     }
 
+    /** Under common work a tool stays where its work ended: the warehouse the worker already stands at
+     * takes it, instead of a second walk to the store that issued it. Empty keeps the current return. */
+    public static Optional<ShipmentEndpoint> here(FrontierRuleset rules, SurfaceAnchor standing, ShipmentEndpoint current,
+            ExactEquipmentState item, Collection<ResourceStockGenesis.Source> stores, java.util.function.Predicate<ShipmentEndpoint> room) {
+        if (rules.labour().commonWork().isEmpty() || current.station().equals(standing)) return Optional.empty();
+        return stores.stream().filter(store -> store.container().storage().isPresent() && permits(store.container(), item)
+                        && StorageInteractionStations.potential(store.surface().position()).contains(standing))
+                .sorted(Comparator.comparing(store -> store.container().id()))
+                .<ShipmentEndpoint>map(store -> store.container().storage().orElseThrow().endpoint().withStation(standing))
+                .filter(room).findFirst();
+    }
+
     /** Nearest declared contact first. */
     public static Comparator<ResourceStockGenesis.Source> nearest(SurfaceAnchor origin) {
         return Comparator.comparingLong(value -> value.container().storage().orElseThrow().endpoint().station().manhattanDistance(origin));

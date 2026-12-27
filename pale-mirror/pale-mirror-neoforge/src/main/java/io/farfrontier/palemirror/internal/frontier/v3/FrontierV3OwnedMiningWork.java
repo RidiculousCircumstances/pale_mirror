@@ -325,7 +325,8 @@ final class FrontierV3OwnedMiningWork {
         if (job != null && grant != null && (job.phase() == MiningJob.Phase.RETURN_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL)
                 && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
             var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item, job.toolReturn(), hot.isPresent());
-            if (FrontierV3OwnedEquipmentReceiving.needsReselection(available, navigator.movementFailure(environment.geometry()))) {
+            returnDestination = FrontierV3OwnedEquipmentReceiving.here(level, environment, bindings, resources, body, item, job.toolReturn(), hot.isPresent());
+            if (returnDestination.isEmpty() && FrontierV3OwnedEquipmentReceiving.needsReselection(available, navigator.movementFailure(environment.geometry()))) {
                 var receiving = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(home.ready));
                 navigator.routeRefusal(environment.geometry()).ifPresent(value -> receiving.rejectContact(value, environment.geometry(), level.getGameTime()));
                 returnDestination = receiving.advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());

@@ -329,6 +329,15 @@ abstract class SettlementWork {
         return action;
     }
 
+    /** Where a finished worker leaves the tool: the store at hand, else another one when its own is full. */
+    protected final Optional<ShipmentEndpoint> toolHome(ShipmentEndpoint current) {
+        if (body().travel().isPresent() || item().nativePending()
+                || !(item().item().custody() instanceof InventoryCustody.Actor carrier)) return Optional.empty();
+        var here = EquipmentReceivingSearch.here(opening.state.world.ruleset(), body().body().location().supportingSurface(), current, item(),
+                opening.sources().values(), endpoint -> receives(carrier, opening.port(endpoint.containerId()), endpoint));
+        return here.isPresent() ? here : toolReceiver(current);
+    }
+
     /** Another warehouse for a carried tool whose own receiver has no space. Empty keeps the current return. */
     protected final Optional<ShipmentEndpoint> toolReceiver(ShipmentEndpoint current) {
         if (body().travel().isPresent() || item().nativePending()
