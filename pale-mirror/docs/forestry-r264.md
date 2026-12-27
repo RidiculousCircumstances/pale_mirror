@@ -45,6 +45,17 @@ initial axes. The separately named `forestry-equipped` native fixture supplies
 only two INITIAL axes to isolate felling/handoff; it does not prove autonomous
 iron procurement or manufacture.
 
+## Replanting (rules r15)
+
+`ForestryRules.Replanting` holds a growth time and the labour of one sapling.
+The visit that takes the last log of a tree also replants it; a tree partly
+lost to a stranger is not replanted, and building on the site ends the growth.
+After the growth time `ForestryOwnerState.Regrown` puts a new generation of the
+same tree ID on the same roots. Receipts of the felled generation stay valid
+for that generation only. Growth waits while the site's chunks are loaded; the
+grown logs and a crown of natural leaves appear at the next load. No sapling
+item or sapling block exists yet. Rules without this field never replant.
+
 ## Physical and background work
 
 A worker takes a tool, approaches a supported trunk station, labours, applies

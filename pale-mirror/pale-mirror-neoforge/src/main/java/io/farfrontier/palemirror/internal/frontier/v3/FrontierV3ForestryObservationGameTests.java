@@ -70,4 +70,34 @@ public final class FrontierV3ForestryObservationGameTests {
                 && level.getChunkSource().getChunkNow(far.x()>>4,far.z()>>4)==null,"missing source stays unknown without loading a chunk");
         helper.succeed();
     }
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=20)
+    public static void aTreeGrownUnseenAppearsWithItsCrownAndLeavesForeignBlocksAlone(GameTestHelper helper) {
+        var air=new net.minecraft.nbt.CompoundTag();air.putString("Name","minecraft:air");
+        var palette=new net.minecraft.nbt.ListTag();palette.add(air);
+        var states=new net.minecraft.nbt.CompoundTag();states.put("palette",palette);
+        var section=new net.minecraft.nbt.CompoundTag();section.putByte("Y",(byte)4);section.put("block_states",states);
+        var sections=new net.minecraft.nbt.ListTag();sections.add(section);
+        var raw=new net.minecraft.nbt.CompoundTag();raw.putInt("xPos",0);raw.putInt("zPos",0);raw.put("sections",sections);
+        var column=new ForestRegion(0,0);var chunk=new net.minecraft.world.level.ChunkPos(0,0);
+        var origin=new BlockPosition(8,68,8);var material=FrontierV3MinecraftBlockExtraction.describe(Blocks.OAK_LOG.defaultBlockState());
+        var logs=new HashMap<BlockPosition,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+        var saved=new HashMap<Integer,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+        for(int y=0;y<5;y++){logs.put(origin.offset(0,y,0),material);saved.put(y,io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface.AIR);}
+        var first=new TreeDescriptor(new TreeId(UUID.randomUUID()),1,"minecraft:tree_feature","minecraft:oak",origin,TreeBlocks.capture(origin,logs));
+        var tree=ForestTree.initial(first.nextGeneration());
+        var frozen=new io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface(tree.reference(),2,saved,Set.of(),true).beginLoad(tree,column);
+        var stranger=origin.offset(1,4,0);var before=new FrontierV3StoredBlockImage(raw,chunk);
+        before.set(stranger,Blocks.GLASS.defaultBlockState());
+
+        var shown=new FrontierV3StoredForestryImage(before.image(),column).project(tree,frozen);
+        var after=new FrontierV3StoredBlockImage(shown.raw(),chunk);
+        helper.assertTrue(shown.conflicts().isEmpty() && shown.presented().size()==5 && logs.keySet().stream().allMatch(log->after.block(log).is(Blocks.OAK_LOG)),
+                "every grown log is shown");
+        helper.assertTrue(after.block(stranger).is(Blocks.GLASS),"a stranger's block in the crown stays");
+        var leaf=after.block(origin.offset(-1,4,0));
+        helper.assertTrue(leaf.is(Blocks.OAK_LEAVES) && !leaf.getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT),"the crown is natural foliage");
+        helper.assertTrue(after.block(origin.offset(1,0,0)).isAir(),"the trunk foot stays open for the woodcutter");
+        helper.assertTrue(frozen.loaded(tree,column,shown.presented(),Set.of()).surface().loading().isEmpty(),"the owner accepts what was shown");
+        helper.succeed();
+    }
 }
