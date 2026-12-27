@@ -712,7 +712,7 @@ final class FrontierV3OwnedFieldWork {
         CultivationWorkReview.FieldBoundary nextBoundary = null;
         if (atWorkBoundary) {
             dispatch = OwnedCropDemand.dispatch(state, currentStock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(),
-                    cropKind, consumerBatch, actor, Set.of(), bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
+                    cropKind, consumerBatch, actor, Set.of(), bindings.logistics().get(state.owner().subject()).state().map(LogisticsOwnerState::deliveries).orElse(List.of()));
             // Missing advice must not retire a worker while the crop could still be needed.
             nextBoundary = CultivationWorkReview.fieldBoundary(bootstrap.ruleset(), state, job, economy.state().orElseThrow(), item,
                     currentStock, ordinary, demandAdvice.isEmpty() || harvestDemand, dispatch.quantity());
@@ -1482,7 +1482,7 @@ final class FrontierV3OwnedFieldWork {
         var advice = home.demand.current().orElseThrow(); var stock = resources.state().orElseThrow();
         var containers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         Set<SubjectId> departures = Set.of();
-        var deliveries = List.copyOf(bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
+        var deliveries = List.copyOf(bindings.logistics().get(state.owner().subject()).state().map(LogisticsOwnerState::deliveries).orElse(List.of()));
         var requests = new ArrayList<java.util.function.Supplier<FrontierV3FieldSelections.Request>>();
         var expected = new HashMap<SubjectId, FrontierV3FieldSelectionAttempt.Expected>(); long tick = level.getGameTime();
         var tools = toolFacts(state, stock); var surveys = bindings.landSurveys();

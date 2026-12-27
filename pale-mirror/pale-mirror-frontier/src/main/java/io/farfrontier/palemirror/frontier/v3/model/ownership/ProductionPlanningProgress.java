@@ -69,7 +69,7 @@ public final class ProductionPlanningProgress {
     private static Map<SubjectId, LogisticsJob> deliveries(Collection<LogisticsJob> jobs) {
         var result = new TreeMap<SubjectId, LogisticsJob>();
         for (var job : jobs) if (job.economicUse().filter(use -> job.pendingDestination(use.producer(), use.destination(), use.item())).isPresent())
-            result.put(job.id(), job);
+            result.put(place(job).sourceAccountId(), job);
         return result;
     }
     private static ActorContainerItemOrder.Portion.Fungible place(LogisticsJob job) {

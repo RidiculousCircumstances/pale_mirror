@@ -1595,16 +1595,16 @@ public final class SettlementManufacturing {
                 if (job != null) {
                     delay = job.forecastRemainingTicks(body, tick, speed);
                     if (job.phase() != LogisticsJob.Phase.RELEASING)
-                        position = job.pendingPickup() ? job.cargo().destination() : job.target();
+                        position = job.end();
                 }
-                if (job != null && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
-                        && job.cargo() instanceof LogisticsJob.Materials materials
-                        && job.economicUse().filter(stock.allocations()::retainsDelivery).isPresent()) {
+                if (job != null) for (var delivery : job.deliveries()) if ((delivery.phase() == LogisticsJob.Phase.TO_DESTINATION || delivery.phase() == LogisticsJob.Phase.PLACE)
+                        && delivery.cargo() instanceof LogisticsJob.Materials materials
+                        && delivery.economicUse().filter(stock.allocations()::retainsDelivery).isPresent()) {
                     var transit = new ProductionMaterialTransit(job.admission().successor(), materials.trip().place());
                     var portion = transit.portion();
                     long held = transit.heldQuantity(stock.resources(), home);
                     if (held == portion.quantity()) for (var state : stations) {
-                        if (!state.owner().equals(job.requester())) continue;
+                        if (!state.owner().equals(delivery.requester())) continue;
                         var station = state.station();
                         boolean fuel = station.fuelSlot().isPresent() && portion.destinationCustody().equals(station.custody(ActorContainerItemOrder.StationPort.FUEL));
                         if (!fuel && !portion.destinationCustody().equals(station.custody(ActorContainerItemOrder.StationPort.INPUT))) continue;
@@ -1675,8 +1675,7 @@ public final class SettlementManufacturing {
                     .filter(arrival -> arrival.afterTicks() <= lead)
                     .forEach(arrival -> receipts.merge(arrival.afterTicks(), arrival.quantity(), Math::addExact));
             var counted = new HashSet<>(supplied.accounts());
-            for (var entry : courierJobs.entrySet()) {
-                var job = entry.getValue();
+            for (var entry : courierJobs.entrySet()) for (var job : entry.getValue().deliveries()) {
                 if (job.phase() != LogisticsJob.Phase.TO_DESTINATION && job.phase() != LogisticsJob.Phase.PLACE
                         || !(job.cargo() instanceof LogisticsJob.Materials material)) continue;
                 var transit = new ProductionMaterialTransit(job.admission().successor(), material.trip().place());

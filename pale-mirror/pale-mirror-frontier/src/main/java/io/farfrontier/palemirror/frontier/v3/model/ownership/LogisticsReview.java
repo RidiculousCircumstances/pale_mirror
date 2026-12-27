@@ -105,26 +105,9 @@ public final class LogisticsReview {
                     || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed(), stock)) return OwnerReviewOutcome.superseded("OFFER_NO_LONGER_ADMISSIBLE");
-            if (offered.cargo() instanceof LogisticsJob.Materials material) {
-                if (input.materialNeed().isPresent() && !input.materialNeed().orElseThrow().sameObligation(offered))
-                    return OwnerReviewOutcome.superseded("CONSUMING_INTENT_CHANGED");
-                if (offered.obligation().filter(value -> value.role() == DeliveryObligation.Role.INPUT || value.role() == DeliveryObligation.Role.FUEL)
-                        .flatMap(value -> stock.allocations().currentIntent(value.consumer())).filter(currentIntent -> !currentIntent).isPresent())
-                    return OwnerReviewOutcome.superseded("CONSUMING_INTENT_REPLACED");
-                try {
-                    for (var pickup : material.trip().pendingStops()) ResourceStockTransferScope.requireSourcePlanningEvidence(stock, pickup);
-                } catch (IllegalArgumentException changed) { return OwnerReviewOutcome.superseded("SOURCE_EVIDENCE_CHANGED"); }
-                var receiving = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
-                if (stock.allocations().plan().isPresent() && receiving.destinationCustody() instanceof ResourceCustody.Container container
-                        && !container.section().equals(ContainerSectionId.STOCK)) {
-                    var purpose = stock.allocations().purpose(offered.requester(), container, receiving.itemKind());
-                    long quantity = receiving.lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
-                    if (purpose.isEmpty() || stock.allocations().available(receiving.itemKind(), purpose) < quantity) return OwnerReviewOutcome.superseded("ALLOCATION_CHANGED");
-                    offered = offered.allocated(purpose.orElseThrow());
-                }
-                if (!permittedPickup(stock, offered, material.trip().take())) return OwnerReviewOutcome.superseded("PICKUP_PERMISSION_CHANGED");
-            }
-            return changed(state, state.changed(offered, state.stock()));
+            var checked = admissible(offered, input);
+            if (checked.refusal() != null) return OwnerReviewOutcome.superseded(checked.refusal());
+            return changed(state, state.changed(checked.job(), state.stock()));
         }
         var adopting = adoptResumption(state, input.authority()); if (adopting.isPresent()) return OwnerReviewOutcome.changed(adopting.orElseThrow());
         var use = state.stock().filter(value -> LogisticsOwnerState.access(value).activity().execution().actorId().equals(actor)).orElse(null);
@@ -134,8 +117,8 @@ public final class LogisticsReview {
             if (use instanceof ResourceStockColdChange.Transfer cold && stock.accepted(cold)) return changed(state, state.changed(transferred(job, true), release(state, stock, use)));
             if (input.rejectedStock().equals(Optional.of(use))) {
                 if (use instanceof ResourceStockChange.Borrow && !stock.access().containsKey(state.owner()))
-                    return changed(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), Optional.empty()));
-                return changed(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), release(state, stock, use)));
+                    return changed(state, state.changed(job.advance(job.pendingPickup() ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), Optional.empty()));
+                return changed(state, state.changed(job.advance(job.pendingPickup() ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), release(state, stock, use)));
             }
             if (use instanceof ResourceStockChange.Prepared prepared) {
                 var closed = Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(prepared)).orElse(null);
@@ -185,6 +168,17 @@ public final class LogisticsReview {
         var retained = job;
         var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.id())
                 && input.authority().permitsActuation(value.execution())).orElse(null);
+        // A trip can take one more delivery along between its stops. A refused offer changes nothing.
+        var along = input.offer().filter(value -> value.admission().equals(retained.admission()) && value.phase() == LogisticsJob.Phase.TO_SOURCE).orElse(null);
+        if (along != null && grant != null && grant.execution().equals(job.admission().successor()) && state.stock().isEmpty()
+                && (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION)
+                && along.transition() == job.transition() && input.economy().permissions().permits(ResidentWorkKind.LOGISTICS, actor)
+                && !duplicate(state, along, input.materialNeed(), stock)) {
+            var checked = admissible(along, input);
+            if (checked.refusal() == null) return changed(state, state.changed(job.joined(new LogisticsJob.Delivery(checked.job().requester(), checked.job().request(),
+                    checked.job().cargo(), false, checked.job().economicUse(), checked.job().obligation()),
+                    input.body().body().location().supportingSurface()), state.stock()));
+        }
         if (job.pendingPickup() && grant != null && state.stock().isEmpty()
                 && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner()) && job.cargo() instanceof LogisticsJob.Materials material) {
             if (!permittedPickup(stock, job, material.trip().take()))
@@ -252,7 +246,8 @@ public final class LogisticsReview {
         }
         if (!input.authority().alive()) {
             boolean hasCargo = stock.resources().accounts().values().stream().anyMatch(value -> value.custody().equals(new ResourceCustody.Actor(actor)) && !value.lotQuantities().isEmpty());
-            if (!hasCargo && input.equipment().filter(value -> !value.bodyCustodyReleased(actor)).isEmpty()) return changed(state, state.removed(actor));
+            if (!hasCargo && input.equipment().filter(value -> !value.bodyCustodyReleased(actor)).isEmpty())
+                return changed(state, job.others().isEmpty() ? state.removed(actor) : state.changed(job.abandoned(), state.stock()));
             return awaiting(hasCargo ? stock.owner() : input.equipment().orElseThrow().owner(), WaitReason.CUSTODY_RELEASE);
         }
         if (grant == null) return awaiting(input.authority().owner(), WaitReason.AUTHORITY);
@@ -308,6 +303,33 @@ public final class LogisticsReview {
         }
         return OwnerReviewOutcome.superseded("UNSUPPORTED_PHASE");
     }
+    private record Admission(LogisticsJob job, String refusal) {
+        static Admission refused(String reason) { return new Admission(null, reason); }
+    }
+    /** The same current-state checks for the first delivery of a trip and for one taken along. */
+    private static Admission admissible(LogisticsJob offered, Input input) {
+        var stock = input.resources();
+        if (offered.cargo() instanceof LogisticsJob.Materials material) {
+            if (input.materialNeed().isPresent() && !input.materialNeed().orElseThrow().sameObligation(offered))
+                return Admission.refused("CONSUMING_INTENT_CHANGED");
+            if (offered.obligation().filter(value -> value.role() == DeliveryObligation.Role.INPUT || value.role() == DeliveryObligation.Role.FUEL)
+                    .flatMap(value -> stock.allocations().currentIntent(value.consumer())).filter(currentIntent -> !currentIntent).isPresent())
+                return Admission.refused("CONSUMING_INTENT_REPLACED");
+            try {
+                for (var pickup : material.trip().pendingStops()) ResourceStockTransferScope.requireSourcePlanningEvidence(stock, pickup);
+            } catch (IllegalArgumentException changed) { return Admission.refused("SOURCE_EVIDENCE_CHANGED"); }
+            var receiving = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+            if (stock.allocations().plan().isPresent() && receiving.destinationCustody() instanceof ResourceCustody.Container container
+                    && !container.section().equals(ContainerSectionId.STOCK)) {
+                var purpose = stock.allocations().purpose(offered.requester(), container, receiving.itemKind());
+                long quantity = receiving.lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
+                if (purpose.isEmpty() || stock.allocations().available(receiving.itemKind(), purpose) < quantity) return Admission.refused("ALLOCATION_CHANGED");
+                offered = offered.allocated(purpose.orElseThrow());
+            }
+            if (!permittedPickup(stock, offered, material.trip().take())) return Admission.refused("PICKUP_PERMISSION_CHANGED");
+        }
+        return new Admission(offered, null);
+    }
     private static boolean permittedPickup(ResourceStockState stock, LogisticsJob job, ActorContainerItemOrder take) {
         var allocations = stock.allocations();
         var purpose = job.economicUse();
@@ -356,12 +378,12 @@ public final class LogisticsReview {
             partitioned = (!warehouse || materialNeed.flatMap(CargoDeliveryNeed::materialDestination).isPresent())
                     && offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
         }
-        if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values(), stock.allocations())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
+        if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.deliveries(), stock.allocations())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
         boolean collection = materialNeed.filter(CargoDeliveryNeed::fungibleCollection).isPresent();
-        if (collection && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values(), stock.allocations()))
+        if (collection && materialNeed.flatMap(need -> need.remainingAfter(state.deliveries(), stock.allocations()))
                 .filter(need -> need.acceptsCollection(offered)).isEmpty()) return true;
         boolean quantityChecked = partitioned || collection;
-        return state.jobs().values().stream().anyMatch(job -> {
+        return state.deliveries().stream().anyMatch(job -> {
             if (!quantityChecked && job.requester().equals(offered.requester()) && job.request().equals(offered.request())) return true;
             if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
             if (job.cargo() instanceof LogisticsJob.Materials current && offered.cargo() instanceof LogisticsJob.Materials next) {

@@ -149,12 +149,7 @@ public final class DeliveryWorkSelection {
         private Map<SubjectId, Set<Integer>> occupiedSlots() {
             if (equipmentPublications != input.equipment()) {
                 equipmentPublications = input.equipment();
-                var slots = new HashMap<SubjectId, Set<Integer>>();
-                for (var item : equipmentPublications) {
-                    if (!item.retired() && item.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)
-                        slots.computeIfAbsent(slot.containerId(), ignored -> new HashSet<>()).add(slot.slot());
-                }
-                occupiedSlots = slots;
+                occupiedSlots = DeliveryWorkSelection.occupiedSlots(equipmentPublications);
             }
             return occupiedSlots;
         }
@@ -164,13 +159,7 @@ public final class DeliveryWorkSelection {
             return receivingRoom.computeIfAbsent(endpoint, target -> coldReceivingRoom(target, kind).orElse(Integer.MAX_VALUE));
         }
         private OptionalInt coldReceivingRoom(ShipmentEndpoint endpoint, String kind) {
-            var source = input.stock().sources().containers().get(endpoint.containerId());
-            var installed = input.sources().get(endpoint.containerId());
-            if (source == null || !source.permitsCold() || installed == null) return OptionalInt.empty();
-            var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
-            var capacity = new ColdContainerCapacity(publisher, source, installed.container().compartmentLayout(),
-                    occupiedSlots().getOrDefault(endpoint.containerId(), Set.of()));
-            return OptionalInt.of(capacity.remaining(input.stock().resources(), container(endpoint), kind));
+            return coldRoom(input, occupiedSlots(), endpoint, kind);
         }
         private List<ShipmentEndpoint> stores(boolean source) {
             var need = currentNeed;
@@ -246,7 +235,7 @@ public final class DeliveryWorkSelection {
                 geometry = next;
             }
             input = latest;
-            currentNeed = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().jobs().values(), input.stock().allocations()).stream())
+            currentNeed = input.needs().stream().flatMap(value -> value.remainingAfter(input.owner().deliveries(), input.stock().allocations()).stream())
                     .filter(value -> RequestKey.of(value).equals(selected.key().request())).findFirst().orElse(null);
             if (currentNeed == null) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
             // Warehouse capacity also depends on native item slots owned independently of stock lots.
@@ -488,16 +477,11 @@ public final class DeliveryWorkSelection {
                 permitted = allocations.pickupLimit(pickup.custody(), material.kind(), purpose);
                 int limit = (int) Math.min(Math.min(material.quantity(), receivingRoom(receiver, material.kind())), permitted);
                 if (limit == 0) return Optional.empty();
-                var account = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), pickup.custody()).stream()
-                        .filter(value -> pickupQuantity(value, material.kind()) > 0).max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);
-                if (account == null) return Optional.empty();
-                var omitted = unavailablePickupLots(account);
-                excluded = omitted.size();
-                available = FungibleResourceCustodySupport.unclaimedQuantity(input.stock().resources(), account.id(),
-                        input.owner().owner().subject(), material.kind(), omitted);
-                portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(), input.owner().owner().subject(), material.kind(),
-                        Math.min(limit, available), omitted);
-                if (portion.isEmpty()) return Optional.empty();
+                var offered = offered(input, pickup, material.kind(), limit).orElse(null);
+                if (offered == null) return Optional.empty();
+                excluded = offered.excluded();
+                available = offered.available();
+                portion = Optional.of(offered.portion());
             } else {
                 var exact = (CargoDeliveryNeed.Equipment) selected.value().payload();
                 if (input.equipment().stream().filter(value -> value.owner().equals(exact.item()) && value.reservation().isEmpty() && !value.nativePending())
@@ -621,13 +605,43 @@ public final class DeliveryWorkSelection {
             return job;
         }
     }
+    /** The largest unpromised holding at one pickup, cut to the wanted quantity. */
+    record Offered(FungibleResourceCustodySupport.LotSelection portion, int available, int excluded) { }
+    static Optional<Offered> offered(Input input, ShipmentEndpoint pickup, String kind, int limit) {
+        var home = input.owner().owner().subject(); var resources = input.stock().resources();
+        Offered best = null;
+        for (var account : FungibleResourceCustodySupport.accountsAt(resources, pickup.custody())) {
+            var omitted = input.owner().unavailablePickupLots(account);
+            int available = FungibleResourceCustodySupport.unclaimedQuantity(resources, account.id(), home, kind, omitted);
+            if (available <= 0 || best != null && available <= best.available()) continue;
+            var portion = FungibleResourceCustodySupport.selectAtAccount(resources, account.id(), home, kind, Math.min(limit, available), omitted);
+            if (portion.isPresent()) best = new Offered(portion.orElseThrow(), available, omitted.size());
+        }
+        return Optional.ofNullable(best);
+    }
+    static Map<SubjectId, Set<Integer>> occupiedSlots(Collection<ExactEquipmentState> equipment) {
+        var slots = new HashMap<SubjectId, Set<Integer>>();
+        for (var item : equipment)
+            if (!item.retired() && item.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)
+                slots.computeIfAbsent(slot.containerId(), ignored -> new HashSet<>()).add(slot.slot());
+        return slots;
+    }
+    static OptionalInt coldRoom(Input input, Map<SubjectId, Set<Integer>> occupied, ShipmentEndpoint endpoint, String kind) {
+        var source = input.stock().sources().containers().get(endpoint.containerId());
+        var installed = input.sources().get(endpoint.containerId());
+        if (source == null || !source.permitsCold() || installed == null) return OptionalInt.empty();
+        var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
+        var capacity = new ColdContainerCapacity(publisher, source, installed.container().compartmentLayout(),
+                occupied.getOrDefault(endpoint.containerId(), Set.of()));
+        return OptionalInt.of(capacity.remaining(input.stock().resources(), container(endpoint), kind));
+    }
     public static boolean eligibleWorker(Input input, UnitNavigationProfile profile, Worker worker) {
         return worker.available() && worker.body().location().navigationProfile().equals(profile)
                 && !input.owner().jobs().containsKey(worker.body().actorId())
                 && ActorConsumables.freePocket(input.stock().resources(), worker.body().actorId()).isPresent();
     }
 
-    private static boolean supported(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
+    static boolean supported(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
     private static ResourceCustody.Container container(ShipmentEndpoint endpoint) {
         if (!(endpoint.custody() instanceof ResourceCustody.Container custody)) throw new IllegalArgumentException("pedestrian delivery requires a declared container endpoint");
         return custody;

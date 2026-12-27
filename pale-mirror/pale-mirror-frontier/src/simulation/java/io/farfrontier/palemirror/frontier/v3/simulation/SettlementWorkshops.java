@@ -207,7 +207,7 @@ final class SettlementWorkshops {
         var speeds = SettlementDeliveryDemands.speeds(rules, stations, opening.living(), id -> opening.authorities.get(id).profile().orElseThrow());
         var result = SettlementDeliveryDemands.read(new SettlementDeliveryDemands.Input(opening.state.world, opening.logistics.owner(), stock,
                 stations, opening.state.storage, opening.equipment(), Optional.of(opening.population.view()), owners.economy().production(),
-                opening.living(), speeds, List.of(), buffers, opening.deliveries, List.copyOf(opening.logistics.jobs().values()), tick));
+                opening.living(), speeds, List.of(), buffers, opening.deliveries, opening.logistics.deliveries(), tick));
         fuelRequirements = result.fuel();
         if (!result.deliveries().equals(opening.deliveries)) {
             var revised = result.deliveries().stream().filter(need -> !opening.deliveries.contains(need)).map(CargoDeliveryNeed::toString).sorted().toList();
@@ -243,7 +243,7 @@ final class SettlementWorkshops {
     }
 
     private List<CargoDeliveryNeed> uncovered() {
-        var jobs = opening.logistics.jobs().values();
+        var jobs = opening.logistics.deliveries();
         return opening.deliveries.stream().flatMap(need -> need.remainingAfter(jobs, owners.stock().allocations()).stream()).toList();
     }
 
@@ -253,7 +253,7 @@ final class SettlementWorkshops {
         published();
     }
 
-    private DeliveryWorkSelection.Input deliveryInput() {
+    DeliveryWorkSelection.Input deliveryInput() {
         var workers = owners.economy().permissions().workers(ResidentWorkKind.LOGISTICS).stream().sorted()
                 .map(id -> new DeliveryWorkSelection.Worker(opening.authorities.get(id), opening.facts(id)))
                 .filter(worker -> worker.authority().alive()).toList();

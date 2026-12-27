@@ -72,6 +72,9 @@ final class FrontierV3OwnedLogistics {
         boolean preparationTurn = true;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Set<SubjectId> rejectedReceivers = new HashSet<>();
+        /** The stop each courier serves now, and the leg for which cargo on the way was looked for. */
+        final Map<SubjectId, SubjectId> serving = new HashMap<>();
+        final Map<SubjectId, Long> askedAlong = new HashMap<>();
         final Set<SubjectId> rejectedSources = new HashSet<>();
         final Map<SubjectId, ActorContainerItemOrder> alternativeReceivers = new HashMap<>();
         final Map<SubjectId, Map<SubjectId, Long>> exactRejected = new HashMap<>();
@@ -360,6 +363,7 @@ final class FrontierV3OwnedLogistics {
                 return true;
             });
             alternativeReceivers.keySet().retainAll(state.jobs().keySet());
+            serving.keySet().retainAll(state.jobs().keySet()); askedAlong.keySet().retainAll(state.jobs().keySet());
             exactRejected.keySet().retainAll(state.jobs().keySet()); rejectedReceivers.retainAll(state.jobs().keySet()); rejectedSources.retainAll(state.jobs().keySet());
             trace(level, state);
             updateDemands(level, environment);
@@ -464,6 +468,7 @@ final class FrontierV3OwnedLogistics {
             var actor = job.actor();
             var person = residents.get(actor);
             if (person == null || person.failed()) return;
+            if (!job.stop().equals(serving.put(actor, job.stop()))) nextStop(actor);
             // Capture before checking absence. A publication between that check
             // and defer must remain newer than the retained wait's baseline.
             var observed = observePublications(job);
@@ -692,10 +697,12 @@ final class FrontierV3OwnedLogistics {
                                 () -> wakeCourier(actor)).map(point -> new LogisticsReview.Clearance(at, previous, point));
                 }
             }
-            var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
-                    owner.refusedStock(), Optional.empty(), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
-                    Optional.empty(), level.getGameTime(), receivingState, clearance, nativeBodyAbsent);
             if (continuations.dependency(job.admission().successor()).isPresent()) return;
+            var along = along(environment, state, economy, job, authority, body);
+            var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
+                    owner.refusedStock(), along.map(CourierTrips.Offer::job), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
+                    along.map(CourierTrips.Offer::need).filter(need -> need.materialDestination().isPresent() || need.fungibleCollection()),
+                    level.getGameTime(), receivingState, clearance, nativeBodyAbsent);
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
@@ -737,6 +744,23 @@ final class FrontierV3OwnedLogistics {
                         job.phase().name(), "ACTUAL_REVIEW_INPUT", job.id().value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", diagnostic);
             }
             submitReview(state, input, observed);
+        }
+        /** Refusals and prepared approaches belong to one stop of a trip, never to the next one. */
+        private void nextStop(SubjectId actor) {
+            rejectedReceivers.remove(actor); rejectedSources.remove(actor); alternativeReceivers.remove(actor); exactRejected.remove(actor);
+            owner.departures.remove(actor);
+            var receiving = exactReceiving.remove(actor); if (receiving != null) receiving.clear();
+            var approach = onward.remove(actor); if (approach != null) approach.clear();
+        }
+        /** One look at the open requests before each leg, while the courier stands. */
+        private Optional<CourierTrips.Offer> along(FrontierV3ResidentEnvironment environment, LogisticsOwnerState state, SettlementEconomyState economy,
+                LogisticsJob job, ResidentAuthorityState authority, ActorBodyOwnerState body) {
+            if (bootstrap.ruleset().labour().commonWork().isEmpty()
+                    || job.phase() != LogisticsJob.Phase.TO_SOURCE && job.phase() != LogisticsJob.Phase.TO_DESTINATION
+                    || state.stock().isPresent() || body.travel().isPresent() || !authority.permitsActuation(job.admission().successor())
+                    || Objects.equals(askedAlong.put(job.actor(), job.transition()), job.transition())) return Optional.empty();
+            return CourierTrips.along(preparationInput(environment, state, stock.state().orElseThrow(), economy), job,
+                    body.body().location().supportingSurface(), body.body().location().navigationProfile());
         }
         private void rejectExactReceiver(ServerLevel level, SubjectId actor, SubjectId receiver) {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
@@ -888,7 +912,7 @@ final class FrontierV3OwnedLogistics {
             var items = bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
-            var courierManifests = owner.state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
+            var courierManifests = owner.state().map(LogisticsOwnerState::deliveries).orElse(List.of());
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
             var speeds = SettlementDeliveryDemands.speeds(bootstrap.ruleset(), stations, living,

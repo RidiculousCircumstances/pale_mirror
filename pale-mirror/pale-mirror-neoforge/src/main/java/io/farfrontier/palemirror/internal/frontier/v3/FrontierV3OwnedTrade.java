@@ -162,7 +162,7 @@ final class FrontierV3OwnedTrade {
                         state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                             .flatMap(value -> value.state().stream()).toList(), destination.sources,
                         bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),
-                        bindings.logistics().get(owner.owner.subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()),
+                        bindings.logistics().get(owner.owner.subject()).state().map(LogisticsOwnerState::deliveries).orElse(List.of()),
                         packHome.orElseThrow(), level.getGameTime(), bindings.economies().get(owner.owner.subject())
                                 .currentProductionAssessment().map(OwnedProductionDemand.Result::valuation)), level.getGameTime());
                 var before = owner.exportDemands; owner.exportDemands = staging.demands(level.getGameTime());

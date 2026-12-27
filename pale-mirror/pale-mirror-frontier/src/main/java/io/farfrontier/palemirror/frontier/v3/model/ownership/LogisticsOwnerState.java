@@ -32,11 +32,15 @@ public record LogisticsOwnerState(CanonicalOwnerId owner, long revision, Set<Sub
         };
     }
     public static LogisticsOwnerState fresh(CanonicalOwnerId owner, Collection<SubjectId> residents) { return new LogisticsOwnerState(owner, 0, Set.copyOf(residents), Map.of(), Optional.empty(), 0); }
+    /** Every delivery of every trip. Goods on their way are counted here; couriers are counted by their jobs. */
+    public List<LogisticsJob> deliveries() {
+        return jobs.values().stream().sorted(Comparator.comparing(LogisticsJob::actor)).flatMap(job -> job.deliveries().stream()).toList();
+    }
     /** Outstanding quantities, not stock reservations. A pending pickup cannot
      * hide the unpromised remainder of a fungible lot in the same account. */
     public Map<SubjectId, Integer> unavailablePickupLots(CustodyAccount account) {
         var unavailable = new HashMap<SubjectId, Integer>();
-        for (var job : jobs.values()) if (job.pendingPickup() && job.cargo() instanceof LogisticsJob.Materials material) {
+        for (var job : deliveries()) if (job.pendingPickup() && job.cargo() instanceof LogisticsJob.Materials material) {
             for (var stop : material.trip().pendingStops()) {
                 var take = CargoTrip.material(stop);
                 if (!take.sourceAccountId().equals(account.id())) continue;

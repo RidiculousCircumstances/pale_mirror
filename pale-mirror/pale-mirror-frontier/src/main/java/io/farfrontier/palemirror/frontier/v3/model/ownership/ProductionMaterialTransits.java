@@ -18,7 +18,7 @@ public final class ProductionMaterialTransits {
         mine.ifPresent(state -> state.jobs().values().stream()
                 .filter(job -> job.phase() == MiningJob.Phase.TO_STORE || job.phase() == MiningJob.Phase.DEPOSIT)
                 .forEach(job -> job.delivery().ifPresent(order -> result.add(new ProductionMaterialTransit(job.admission().successor(), order)))));
-        couriers.ifPresent(state -> state.jobs().values().stream()
+        couriers.ifPresent(state -> state.deliveries().stream()
                 .filter(job -> job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE
                         || job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
                 .filter(job -> job.cargo() instanceof LogisticsJob.Materials).forEach(job -> result.add(new ProductionMaterialTransit(

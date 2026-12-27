@@ -22,7 +22,7 @@ public final class SettlementProductionPlanning {
         return jobs.stream().filter(job -> job.economicUse().isPresent())
                 .filter(job -> job.pendingDestination(job.economicUse().orElseThrow().producer(),
                         job.economicUse().orElseThrow().destination(), job.economicUse().orElseThrow().item()))
-                .sorted(Comparator.comparing(LogisticsJob::id)).map(job -> {
+                .sorted(Comparator.comparing(LogisticsJob::id).thenComparing(LogisticsJob::stop)).map(job -> {
                     var trip = ((LogisticsJob.Materials) job.cargo()).trip();
                     var pickups = job.pendingPickup() ? trip.pendingStops().stream().map(CargoTrip::material)
                             .map(portion -> new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())).toList()
@@ -33,7 +33,7 @@ public final class SettlementProductionPlanning {
     public static List<PickupCommitment> pickupCommitments(Collection<LogisticsJob> jobs) {
         return jobs.stream().filter(LogisticsJob::pendingPickup).filter(job -> job.economicUse().isPresent())
                 .filter(job -> job.cargo() instanceof LogisticsJob.Materials)
-                .sorted(Comparator.comparing(LogisticsJob::id)).flatMap(job -> ((LogisticsJob.Materials) job.cargo()).trip()
+                .sorted(Comparator.comparing(LogisticsJob::id).thenComparing(LogisticsJob::stop)).flatMap(job -> ((LogisticsJob.Materials) job.cargo()).trip()
                         .pendingStops().stream().map(CargoTrip::material).map(portion -> new PickupCommitment(job.id(), job.economicUse().orElseThrow(),
                             new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())))).toList();
     }

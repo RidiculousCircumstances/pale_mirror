@@ -13,6 +13,8 @@ import java.util.*;
 final class SettlementCourier extends SettlementWork {
     private final SettlementWorkshops host;
     private boolean posted;
+    /** The leg for which cargo on the way was already looked for. */
+    private long asked = -1;
     /** Another contact of the same container after the nominated one had no route. */
     private SurfaceAnchor reachable;
 
@@ -20,7 +22,6 @@ final class SettlementCourier extends SettlementWork {
         super(host.queue, host.opening, host.owners, host.turns, host.audit);
         this.host = host;
         actor = resident;
-        if (job().cargo() instanceof LogisticsJob.Equipment exact) implement = exact.item().subject();
     }
 
     private LogisticsJob job() { return opening.logistics.jobs().get(actor); }
@@ -181,6 +182,14 @@ final class SettlementCourier extends SettlementWork {
                 .map(store -> new LogisticsJob.Equipment(tool.item(), tool.pickup(), store, tool.reservation(), tool.pending())));
     }
 
+    /** One look at the open requests before each leg, as on the server. */
+    private Optional<CourierTrips.Offer> along(LogisticsJob job) {
+        if (asked == job.transition() || job.phase() != LogisticsJob.Phase.TO_SOURCE && job.phase() != LogisticsJob.Phase.TO_DESTINATION
+                || opening.logistics.stock().isPresent() || grant().isEmpty()) return Optional.empty();
+        asked = job.transition();
+        return CourierTrips.along(host.deliveryInput(), job, body().body().location().supportingSurface(), body().body().location().navigationProfile());
+    }
+
     private Optional<ExactEquipmentChange> exactVisit(LogisticsJob.Equipment cargo) {
         if (cargo.pending().isPresent() || cargo.reservation().isEmpty() || item().nativePending() || body().travel().isPresent()
                 || !body().body().location().supportingSurface().equals(job().target())
@@ -198,6 +207,7 @@ final class SettlementCourier extends SettlementWork {
         long now = queue.dispatch().tick();
         var job = job();
         if (job == null || body().travel().isPresent()) return;
+        implement = job.cargo() instanceof LogisticsJob.Equipment tool ? tool.item().subject() : null;
         var request = stockRequest().filter(change -> !owners.stock().accepted(change));
         if (request.isPresent()) {
             owners.transfer(request.orElseThrow(), now);
@@ -235,19 +245,27 @@ final class SettlementCourier extends SettlementWork {
                 : transfer(job.interaction(), stockRequest().filter(ResourceStockChange.Borrow.class::isInstance)
                         .map(ResourceStockChange.Borrow.class::cast).filter(owners.stock()::accepted));
         var receiving = receiving(job);
-        var need = opening.deliveries.stream().filter(value -> exact == null && value.materialDestination().isPresent()
-                && value.requester().equals(job.requester()) && value.id().equals(job.request())).findFirst();
+        var along = along(job);
+        var need = along.map(CourierTrips.Offer::need).filter(value -> value.materialDestination().isPresent() || value.fungibleCollection())
+                .or(() -> opening.deliveries.stream().filter(value -> exact == null && value.materialDestination().isPresent()
+                && value.requester().equals(job.requester()) && value.id().equals(job.request())).findFirst());
         var result = LogisticsReview.review(opening.logistics, new LogisticsReview.Input(person(), body(), owners.stock(), owners.economy(),
                 Optional.empty(), Optional.empty(), Optional.of(witness), interaction, Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), receiving.rerouting(), exact == null ? Optional.empty() : Optional.of(item()),
+                along.map(CourierTrips.Offer::job), receiving.rerouting(), exact == null ? Optional.empty() : Optional.of(item()),
                 exact == null ? Optional.empty() : exactVisit(exact), Optional.empty(), Optional.empty(), receiving.unavailable(), need, now,
                 receiving.waiting(), Optional.empty(), true));
         if (result.change().isPresent()) {
             opening.logistics = result.change().orElseThrow().apply(opening.logistics);
             var next = job();
-            if (next == null || next.phase() != job.phase())
+            if (next != null && next.others().size() > job.others().size())
+                audit.add(Map.of("tick", now, "courier", actor.value(), "joined", along.orElseThrow().need().id().value(),
+                        "deliveries", next.others().size() + 1, "revision", opening.logistics.revision()));
+            if (next == null || next.phase() != job.phase() || !next.stop().equals(job.stop())) {
                 audit.add(Map.of("tick", now, "courier", actor.value(), "request", job.request().value(),
-                        "phase", next == null ? "RETIRED" : next.phase().name(), "revision", opening.logistics.revision()));
+                        "phase", next == null ? "RETIRED" : next.phase().name(), "revision", opening.logistics.revision(),
+                        "serving", next == null ? "" : next.request().value()));
+                reachable = null;
+            }
             if (next == null) host.retired(this);
             else wake(scope() + "/review");
             host.published();

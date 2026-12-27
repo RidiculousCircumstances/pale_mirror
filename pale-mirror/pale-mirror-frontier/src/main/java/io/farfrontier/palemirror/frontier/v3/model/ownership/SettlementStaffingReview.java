@@ -210,10 +210,10 @@ public final class SettlementStaffingReview {
         for (var job : input.logistics().jobs().values()) {
             var person = input.people().stream().filter(value -> value.authority().owner().subject().equals(job.actor())).findFirst().orElseThrow();
             long distance = person.body().body().location().supportingSurface().manhattanDistance(job.target());
-            if (job.pendingPickup()) distance += job.cargo().source().manhattanDistance(job.cargo().destination());
+            distance += job.onwardDistance();
             long remaining = person.body().travel().filter(travel -> travel.journey().order().arrivedAt(job.target()))
                     .map(travel -> Math.max(0, travel.journey().arrivalTick() - input.tick())
-                        + (job.pendingPickup() ? travelTicks(rules, person, job.cargo().source().manhattanDistance(job.cargo().destination())) : 0))
+                        + (job.onwardDistance() > 0 ? travelTicks(rules, person, job.onwardDistance()) : 0))
                     .orElse(Math.max(rules.cadence().strategicReviewInterval(), travelTicks(rules, person, distance))) + 1;
             if (job.phase() == LogisticsJob.Phase.RELEASING) remaining = 1;
             busy.put(job.actor(), remaining);

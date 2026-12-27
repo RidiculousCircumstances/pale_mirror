@@ -191,7 +191,7 @@ final class SettlementRun {
             final PlanningSlices<OwnedProductionDemand.Result> calculation = new PlanningSlices<>();
             final SettlementManufacturing.Input input;
             final SettlementManufacturing.Market market;
-            final List<LogisticsJob> couriers = List.copyOf(opening.logistics.jobs().values());
+            final List<LogisticsJob> couriers = opening.logistics.deliveries();
 
             Portfolio(SettlementEconomyState publication) {
                 long at = queue.dispatch().tick();
@@ -240,9 +240,9 @@ final class SettlementRun {
                         council.changed();
                         return;
                     }
-                    var execution = ProductionAdoption.project(input, couriers, current, opening.logistics.jobs().values(), market, demand);
+                    var execution = ProductionAdoption.project(input, couriers, current, opening.logistics.deliveries(), market, demand);
                     var choice = SettlementProductionPlanning.choose(current.rules(), current.economy(), current.stock(), current.stores(),
-                            current.equipment(), current.living(), current.activities(), current.stations(), opening.logistics.jobs().values(), execution, at);
+                            current.equipment(), current.living(), current.activities(), current.stations(), opening.logistics.deliveries(), execution, at);
                     days.admitted(choice, demand, at);
                     var receipt = owners.publishDecision(choice, current.stock().revision(), at);
                     owners.publish(receipt);

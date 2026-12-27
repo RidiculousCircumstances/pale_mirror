@@ -124,7 +124,7 @@ final class SettlementBoard {
     }
 
     private void haulage(SurfaceAnchor from, List<Map<String, Object>> offers) {
-        var jobs = opening.logistics.jobs().values();
+        var jobs = opening.logistics.deliveries();
         for (var open : opening.deliveries) {
             var need = open.remainingAfter(jobs, owners.stock().allocations()).orElse(null);
             if (need == null) continue;

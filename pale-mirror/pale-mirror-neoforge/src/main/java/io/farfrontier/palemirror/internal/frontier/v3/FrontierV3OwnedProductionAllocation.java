@@ -1832,7 +1832,7 @@ final class FrontierV3OwnedProductionAllocation {
         }
         if (home.delivery == null) home.waitFor("", level.getGameTime());
         var sourcing = market.apply(home.id, level.getGameTime());
-        var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
+        var couriers = bindings.logistics().get(home.id).state().map(LogisticsOwnerState::deliveries).orElse(List.of());
         var catalog = home.sourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities());
         var availableStores = home.storeAvailability.read(state.sources());
         if (FrontierV3ProductionCaptureComparison.enabled() && home.captureParityChecks < 128) {

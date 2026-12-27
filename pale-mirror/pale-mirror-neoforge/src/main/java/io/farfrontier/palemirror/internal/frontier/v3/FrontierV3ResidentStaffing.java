@@ -171,8 +171,8 @@ final class FrontierV3ResidentStaffing {
                 .map(person -> person.authority().owner().subject()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var logistics = bindings.logistics().get(home.id());
         var logisticsState = logistics.state().orElseThrow();
-        var remainingNeeds = logistics.demands.stream().flatMap(need -> need.remainingAfter(logisticsState.jobs().values(), readinessStock.allocations()).stream()).toList();
-        var deliveryNeeds = uncoveredDeliveries(logistics.demands, logisticsState.jobs().values(), readinessStock.allocations());
+        var remainingNeeds = logistics.demands.stream().flatMap(need -> need.remainingAfter(logisticsState.deliveries(), readinessStock.allocations()).stream()).toList();
+        var deliveryNeeds = uncoveredDeliveries(logistics.demands, logisticsState.deliveries(), readinessStock.allocations());
         var weapons = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, protection);
         if (weapons.isEmpty()) return;
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();

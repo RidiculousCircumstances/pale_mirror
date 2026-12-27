@@ -349,6 +349,58 @@ class LogisticsOwnerWorkTest {
         assertEquals(LogisticsJob.Phase.CLEARING, retired.jobs().get(ACTOR).phase(), "missing pickup stock cannot wait forever for a replacement contact");
         assertTrue(empty.resources().accounts().isEmpty());
     }
+    private static LogisticsJob along(LogisticsJob trip, String request, int quantity, int pocket, SurfaceAnchor to) {
+        var from = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);
+        var receiver = new ShipmentEndpoint.Storage(HOME, RECEIVER, to, Optional.empty(), to);
+        var portion = FungibleResourceCustodySupport.selectAtAccount(stock().resources(), ContainerResourceAccounts.id(new ResourceCustody.Container(SOURCE)),
+                HOME, "minecraft:iron_ingot", quantity, Map.of()).orElseThrow();
+        var cargo = LogisticsJob.trip(trip.id(), ACTOR, new SubjectId("custody:" + request.replace(':', '-')), new ActorItemSlot.Pocket(pocket),
+                "minecraft:iron_ingot", portion, from, receiver, FROM, to, 1L << 20);
+        return new LogisticsJob(trip.admission(), trip.requester(), new SubjectId(request), new LogisticsJob.Materials(cargo), LogisticsJob.Phase.TO_SOURCE,
+                trip.returnTo(), Optional.empty(), trip.transition());
+    }
+    @Test void aTripTakesAnotherLoadAlongAndEndsOnlyAfterItsLastDelivery() {
+        var near = SurfaceAnchor.at(1, 70, 0);
+        var first = job(ACTOR, LogisticsJob.Phase.TO_SOURCE, new SubjectId("delivery:first"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, first), Optional.empty(), 1);
+        assertEquals(4, LogisticsOwnerCodec.snapshot(state)[0], "a world without shared trips keeps its format");
+        var second = along(first, "delivery:second", 2, 1, near);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.of(second), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        var trip = state.jobs().get(ACTOR);
+        assertEquals(first.request(), trip.request());
+        assertEquals(1, trip.others().size());
+        assertEquals(state, LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(state)));
+        assertEquals(List.of("delivery:first", "delivery:second"), state.deliveries().stream().map(job -> job.request().value()).toList());
+        assertEquals(Map.of(LOT, 4), state.unavailablePickupLots(stock().resources().accounts().values().iterator().next()), "both loads are promised to this trip");
+        var third = along(trip, "delivery:third", 1, 2, near);
+        assertEquals(1, review(state, input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.of(third), Optional.empty(), Optional.empty(), Optional.empty(), false))
+                .jobs().get(ACTOR).others().size(), "goods already promised cannot join again");
+        trip = trip.advance(LogisticsJob.Phase.TAKE).advance(LogisticsJob.Phase.TO_DESTINATION);
+        assertEquals("delivery:second", trip.request().value(), "the second pickup is at the same store");
+        assertEquals(LogisticsJob.Phase.TO_SOURCE, trip.phase());
+        assertEquals(List.of(false, true), trip.deliveries().stream().map(job -> !job.pendingPickup()).toList());
+        trip = trip.advance(LogisticsJob.Phase.TAKE).advance(LogisticsJob.Phase.TO_DESTINATION);
+        assertEquals("delivery:second", trip.request().value(), "the nearer receiver comes first");
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, trip.phase());
+        assertEquals(TO, trip.end());
+        trip = trip.advance(LogisticsJob.Phase.PLACE).advance(LogisticsJob.Phase.CLEARING);
+        assertEquals("delivery:first", trip.request().value());
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, trip.phase());
+        trip = trip.advance(LogisticsJob.Phase.PLACE).advance(LogisticsJob.Phase.CLEARING);
+        assertEquals(LogisticsJob.Phase.CLEARING, trip.phase());
+        assertTrue(trip.others().isEmpty());
+    }
+    @Test void aCancelledStopDoesNotCancelTheTrip() {
+        var first = job(ACTOR, LogisticsJob.Phase.TO_SOURCE, new SubjectId("delivery:first"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, first), Optional.empty(), 1);
+        state = review(state, input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.of(along(first, "delivery:second", 2, 1, TO)),
+                Optional.empty(), Optional.empty(), Optional.empty(), false));
+        var left = review(state, input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true))
+                .jobs().get(ACTOR);
+        assertEquals("delivery:second", left.request().value());
+        assertEquals(LogisticsJob.Phase.TO_SOURCE, left.phase());
+        assertTrue(left.others().isEmpty());
+    }
     private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:logistics"), 140);
     private static final SubjectId HOME = BOOT.settlements().getFirst().id();
     private static final List<ResidentProfile> PEOPLE = BOOT.settlements().getFirst().residents().stream().limit(2).map(value -> HumanPopulation.initialProfile(BOOT, value, 0)).toList();

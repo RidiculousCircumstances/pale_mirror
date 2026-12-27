@@ -510,7 +510,7 @@ final class FrontierV3EconomyGraph {
                         "milestones", dates.milestones())).orElse(Map.of()))).toList());
         view.state().ifPresent(state -> {
             facts.put("revision", state.revision()); facts.put("stockPending", state.stock().isPresent());
-            facts.put("jobs", state.jobs().values().stream().sorted(Comparator.comparing(LogisticsJob::actor)).map(job -> row("actor", job.actor().value(),
+            facts.put("jobs", state.deliveries().stream().map(job -> row("actor", job.actor().value(),
                     "execution", job.admission().successor().toString(), "requester", job.requester().subject().value(), "request", job.request().value(),
                     "phase", job.phase().name(), "cargo", cargo(job.cargo()), "target", job.target().toString())).toList());
         });
@@ -528,7 +528,7 @@ final class FrontierV3EconomyGraph {
         var state = view.state();
         var logistics = new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.LOGISTICS, snapshot.home());
         String executor = owner(logistics, state.map(LogisticsOwnerState::revision).orElse(-1L));
-        var jobs = state.map(value -> value.jobs().values()).orElse(List.of());
+        var jobs = state.map(LogisticsOwnerState::deliveries).orElse(List.of());
         var active = jobs.stream().filter(job -> job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING).toList();
         for (var need : view.needs()) {
             String id = deliveryRequestId(need.requester(), need.id());
@@ -619,7 +619,7 @@ final class FrontierV3EconomyGraph {
         });
         var currentRemainders = new HashSet<CargoDeliveryNeed>();
         snapshot.stock().ifPresent(stock -> snapshot.deliveries().state().ifPresent(state -> {
-            var active = state.jobs().values().stream().filter(job -> job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING).toList();
+            var active = state.deliveries().stream().filter(job -> job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING).toList();
             snapshot.deliveries().needs().forEach(need -> need.remainingAfter(active, stock.allocations()).ifPresent(currentRemainders::add));
         }));
         for (var preparation : snapshot.deliveries().preparations()) {
