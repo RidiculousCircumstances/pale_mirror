@@ -346,7 +346,9 @@ public final class FrontierRulesets {
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry().withWorkers(8),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
-    public static FrontierRuleset withRest(FrontierRuleset base, String id) {
+    public static FrontierRuleset withRest(FrontierRuleset source, String id) {
+        // Shorter working days leave less time for walks, so each lit oven has to make a full load.
+        var base = supplying(source, id, source.goodsTrade().supplyPlanning().fillingStations());
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife().withRest(io.farfrontier.palemirror.frontier.v3.model.rest.RestRules.initial()),
                 base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),

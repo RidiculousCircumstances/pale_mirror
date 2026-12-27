@@ -8,12 +8,12 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                                   Optional<ReservePolicy> reserves, Optional<SourcingRules> sourcing,
                                   Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics,
                                   Map<String, Integer> collectionLots, Map<String, Integer> fuelPerResident, long urgentFoodTicks, boolean renewsWornTools, long fuelOutlookTicks,
-                                  boolean keepsStationOrders, int stationFuelLot) {
+                                  boolean keepsStationOrders, int stationFuelLot, boolean fillsStations) {
     /** Without collection lots every finished item is fetched as soon as it is made. */
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
             Optional<SourcingRules> sourcing, Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics) {
-        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of(), 0, false, 0, false, 0);
+        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of(), 0, false, 0, false, 0, false);
     }
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
@@ -51,41 +51,47 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
     }
     public SupplyPlanningRules collecting(Map<String, Integer> lots) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, lots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot);
+                reserves, sourcing, economics, lots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot, fillsStations);
     }
     /** Fuel made ahead of the baking that will need it, in items for each resident. */
     public SupplyPlanningRules reservingFuel(Map<String, Integer> perResident) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, perResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot);
+                reserves, sourcing, economics, collectionLots, perResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot, fillsStations);
     }
     /** Only this much food comes before everything else; the rest is a reserve and is filled in step with the
      * other reserves. Zero keeps the whole food target first. */
     public SupplyPlanningRules stagingReserves(long urgentFoodTicks) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot, fillsStations);
     }
     /** A new tool is made only when no worn one of its kind waits for repair, so a store never fills with dead tools. */
     public SupplyPlanningRules renewingTools() {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, true, fuelOutlookTicks, keepsStationOrders, stationFuelLot);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, true, fuelOutlookTicks, keepsStationOrders, stationFuelLot, fillsStations);
     }
     /** New wood and coal are looked for while the known sources still feed the ovens this long. Zero waits until
      * the bread of the planning window itself is short of heat. */
     public SupplyPlanningRules lookingAheadForFuel(long ticks) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, ticks, keepsStationOrders, stationFuelLot);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, ticks, keepsStationOrders, stationFuelLot, fillsStations);
     }
     /** A station keeps the order it was given while the plan still wants that recipe. Otherwise every new plan that
      * books the batches as fresh ones takes the order back, turns the couriers round and gives it out again. */
     public SupplyPlanningRules keepingStationOrders() {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, true, stationFuelLot);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, true, stationFuelLot, fillsStations);
     }
     /** A courier who has to bring fuel to a station anyway fills its slot up to this many items, as far as nobody
      * else has a claim on them. Zero brings only what the current order burns. */
     public SupplyPlanningRules fillingStationFuel(int items) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, items);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, items, fillsStations);
+    }
+    /** A station that is set to work takes the whole run the plan gives it, up to one load, instead of only the part
+     * that is due first. People then walk and light the fire once for the run, not once for each loaf. */
+    public SupplyPlanningRules fillingStations() {
+        return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot, true);
     }
     public static SupplyPlanningRules disabled() { return new SupplyPlanningRules(Map.of(), 64, 1, 8, 1); }
     public boolean enabled() { return !commodities.isEmpty(); }
@@ -103,6 +109,7 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                 + (renewsWornTools ? "|renewsWornTools" : "")
                 + (fuelOutlookTicks == 0 ? "" : "|fuelOutlook=" + fuelOutlookTicks)
                 + (keepsStationOrders ? "|keepsStationOrders" : "")
-                + (stationFuelLot == 0 ? "" : "|stationFuelLot=" + stationFuelLot);
+                + (stationFuelLot == 0 ? "" : "|stationFuelLot=" + stationFuelLot)
+                + (fillsStations ? "|fillsStations" : "");
     }
 }
