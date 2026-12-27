@@ -55,6 +55,6 @@ class ResidentFatigueTest {
         assertEquals(2, old.segments().size()); assertEquals(24_000, old.workStart(16_000));
         assertTrue(old.admitsWork(11_999)); assertFalse(old.admitsWork(12_000));
         assertThrows(IllegalArgumentException.class, () -> FrontierRuleset.ResidentLife.dailyBreadMeals()
-                .withRest(new RestRules(11_000, 8_000, 1_000, 1_000, 40, 20, 750, 280, 140, 800)));
+                .withRest(new RestRules(11_000, 8_000, 1_000, 1_000, 40, 20, 750, 280, 140, 800, 12_000, 500)));
     }
 }

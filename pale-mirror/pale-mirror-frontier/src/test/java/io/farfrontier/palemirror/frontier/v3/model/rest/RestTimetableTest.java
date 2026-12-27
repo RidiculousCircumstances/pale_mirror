@@ -6,21 +6,21 @@ import org.junit.jupiter.api.Test;
 
 class RestTimetableTest {
     private static final RestRules RULES = RestRules.initial();
-    private static final RestTimetable DAY = new RestTimetable(24_000, 15_000, 8_000, false);
+    private static final RestTimetable DAY = new RestTimetable(24_000, 15_000, 8_000, 0, 0);
     private static ResidentFatigue awake(int units, long tick) { return new ResidentFatigue(units, tick, 0, ResidentFatigue.Mode.AWAKE); }
 
     @Test void nightAsksForSleepEarlierThanDayAndDutyOnlyAtExhaustion() {
         assertTrue(DAY.sleepy(awake(740, 15_000), RULES, 15_000)); assertFalse(DAY.sleepy(awake(740, 14_000), RULES, 14_000));
         assertTrue(DAY.sleepy(awake(139, 5_000), RULES, 5_000)); assertFalse(DAY.sleepy(awake(140, 5_000), RULES, 5_000));
         assertFalse(DAY.sleepy(awake(900, 16_000), RULES, 16_000));
-        var guard = new RestTimetable(24_000, 2_000, 8_000, true);
+        var guard = new RestTimetable(24_000, 2_000, 8_000, 10_000, 16_000);
         assertFalse(guard.sleepy(awake(1, 15_000), RULES, 15_000)); assertTrue(guard.sleepy(awake(0, 15_000), RULES, 15_000));
     }
     @Test void aSleeperRisesRestedWhateverTheHourAndDutyCallsOnlyTheFit() {
         var sleeper = new ResidentFatigue(700, 15_000, 0, ResidentFatigue.Mode.IN_BED);
         assertFalse(DAY.wakes(sleeper, RULES, 20_999)); assertTrue(DAY.wakes(sleeper, RULES, 21_000));
         assertEquals(21_000, DAY.nextChange(sleeper, RULES, 15_000));
-        var guard = new RestTimetable(24_000, 2_000, 8_000, true);
+        var guard = new RestTimetable(24_000, 2_000, 8_000, 10_000, 16_000);
         assertTrue(guard.wakes(new ResidentFatigue(500, 12_000, 0, ResidentFatigue.Mode.IN_BED), RULES, 12_000));
         assertFalse(guard.wakes(new ResidentFatigue(200, 12_000, 0, ResidentFatigue.Mode.IN_BED), RULES, 12_000));
     }

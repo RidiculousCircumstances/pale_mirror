@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import io.farfrontier.palemirror.frontier.v3.model.rest.*;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
+import io.farfrontier.palemirror.frontier.v3.model.security.GuardShift;
 import java.util.*;
 
 /** One household decision about one person's sleep, near a player and far from any. No routes or Minecraft calls. */
@@ -14,14 +15,14 @@ public final class SettlementSleepReview {
      *  @param bedRefused the bed cannot be reached or used now, so this sleep happens on the floor
      *  @param called food waits, danger is near or something else must come before sleep */
     public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentBehaviourReview.Person person,
-            Optional<SeatPlace> bed, boolean bedRefused, Optional<ResidentSeatProgress> seat, boolean called, long tick) {
+            Optional<SeatPlace> bed, boolean bedRefused, Optional<ResidentSeatProgress> seat, boolean called, Optional<GuardShift> shift, long tick) {
         public Input {
-            Objects.requireNonNull(expectedPerson); Objects.requireNonNull(person); Objects.requireNonNull(bed); Objects.requireNonNull(seat);
+            Objects.requireNonNull(expectedPerson); Objects.requireNonNull(person); Objects.requireNonNull(bed); Objects.requireNonNull(seat); Objects.requireNonNull(shift);
             if (tick < 0) throw new IllegalArgumentException("sleep is reviewed in canonical time");
         }
     }
     /** Work that lasts for days keeps its worker's place and continues after the night. An errand is finished first. */
-    private static final Set<ActorActivityKind> CONTINUES_AFTER_SLEEP = Set.of(ActorActivityKind.FORESTRY, ActorActivityKind.EXTRACTION, ActorActivityKind.FIELD_HARVEST);
+    private static final Set<ActorActivityKind> CONTINUES_AFTER_SLEEP = Set.of(ActorActivityKind.FORESTRY, ActorActivityKind.EXTRACTION, ActorActivityKind.FIELD_HARVEST, ActorActivityKind.GUARD);
     private SettlementSleepReview() { }
 
     public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input, FrontierRuleset.ResidentLife life, Set<SeatPlace> beds) {
@@ -29,7 +30,7 @@ public final class SettlementSleepReview {
         if (life.rest().isEmpty() || before == null || before.fatigue().isEmpty() || input.expectedRevision() > state.revision() || !before.equals(input.expectedPerson())
                 || !authority.owner().world().equals(state.owner().world()) || before.meal().isPresent() || before.production().isPresent()
                 || tick < before.fatigue().orElseThrow().evaluatedTick()) return Optional.empty();
-        var rules = life.rest().orElseThrow(); var hours = RestTimetable.of(actor, life.dayTicks(), rules);
+        var rules = life.rest().orElseThrow(); var hours = RestTimetable.of(actor, input.shift(), life.dayTicks(), rules);
         var sleep = before.sleep().orElse(null); var fatigue = before.fatigue().orElseThrow();
         var here = input.person().body().body().location().supportingSurface();
         if (sleep == null) {
@@ -86,9 +87,9 @@ public final class SettlementSleepReview {
                         List.of(sleep.place()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION));
     }
     /** When this person must be looked at again even if nobody disturbs them. */
-    public static OptionalLong nextReview(SubjectId actor, SettlementActivityState.Person person, FrontierRuleset.ResidentLife life, long tick) {
+    public static OptionalLong nextReview(SubjectId actor, SettlementActivityState.Person person, Optional<GuardShift> shift, FrontierRuleset.ResidentLife life, long tick) {
         return life.rest().isEmpty() || person.fatigue().isEmpty() || tick < person.fatigue().orElseThrow().evaluatedTick() ? OptionalLong.empty()
-                : OptionalLong.of(RestTimetable.of(actor, life.dayTicks(), life.rest().orElseThrow()).nextChange(person.fatigue().orElseThrow(), life.rest().orElseThrow(), tick));
+                : OptionalLong.of(RestTimetable.of(actor, shift, life.dayTicks(), life.rest().orElseThrow()).nextChange(person.fatigue().orElseThrow(), life.rest().orElseThrow(), tick));
     }
     private static boolean arrived(Input input, HouseholdSleep sleep) {
         var person = input.person();

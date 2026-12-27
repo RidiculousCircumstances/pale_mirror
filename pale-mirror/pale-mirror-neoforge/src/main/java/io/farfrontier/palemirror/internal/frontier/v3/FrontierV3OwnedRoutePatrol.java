@@ -129,7 +129,8 @@ final class FrontierV3OwnedRoutePatrol {
             assembly = null;
             var cause = state.routePatrols().pending();
             if (cause.isPresent()) {
-                var available = state.appointments().values().stream().filter(value -> eligible(state, value, bodies))
+                var available = state.appointments().values().stream().filter(value -> eligible(state, value, bodies)
+                            && io.farfrontier.palemirror.frontier.v3.model.security.GuardRelief.onWatch(value.duty(), bootstrap.ruleset().residentLife(), level.getGameTime()))
                         .sorted(Comparator.<GuardRecruitmentState.Appointment>comparingLong(value -> distance(bodies.get(value.duty().execution().actorId()).location().supportingSurface(),
                             cause.orElseThrow().route().linearCorridorSurfaces().getFirst())).thenComparing(value -> value.duty().id())).limit(2).toList();
                 if (available.size() < 2) { gate = "WAITING_TWO_ARMED_GUARDS"; return; }

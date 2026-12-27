@@ -62,7 +62,7 @@ final class SettlementNights {
         var household = opening.population.view(); var person = household.people().get(id); var authority = opening.authorities.get(id);
         if (!authority.alive()) return;
         if (!OrdinaryWorkReadiness.needsSleep(opening.state.world.ruleset(), household, authority.profile().orElseThrow(), now())) {
-            SettlementSleepReview.nextReview(id, person, rules(), now()).ifPresent(at -> post(id, Math.max(at, now() + 1)));
+            SettlementSleepReview.nextReview(id, person, Optional.empty(), rules(), now()).ifPresent(at -> post(id, Math.max(at, now() + 1)));
             return;
         }
         if (authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty()
@@ -107,7 +107,7 @@ final class SettlementNights {
                     owners.stock().resources(), opening.state.storage, now());
             var vacancy = body().travel().isPresent() ? Optional.<ActorBodyTravel.Vacancy>empty() : Optional.of(vacancy());
             var event = SettlementSleepReview.review(state, new SettlementSleepReview.Input(state.revision(), mine,
-                    new ResidentBehaviourReview.Person(person(), body(), Optional.empty(), vacancy), Optional.ofNullable(own.get(actor)), unreachable, Optional.empty(), called, now()), rules(), beds);
+                    new ResidentBehaviourReview.Person(person(), body(), Optional.empty(), vacancy), Optional.ofNullable(own.get(actor)), unreachable, Optional.empty(), called, Optional.empty(), now()), rules(), beds);
             if (event.isEmpty()) return false;
             var before = mine.sleep(); opening.population.settle(event.orElseThrow()); var after = sleep();
             audit.add(Map.of("tick", now(), "actor", actor.value(), "event", after.map(value -> value.asleep() ? "ASLEEP" : value.stage().name()).orElse("UP"),
@@ -134,7 +134,7 @@ final class SettlementNights {
                 return;
             }
             if (goal().filter(place -> !place.equals(body().body().location().supportingSurface())).isPresent()) { travel(); return; }
-            post(actor, Math.max(now() + 1, SettlementSleepReview.nextReview(actor, opening.population.view().people().get(actor), rules(), now())
+            post(actor, Math.max(now() + 1, SettlementSleepReview.nextReview(actor, opening.population.view().people().get(actor), Optional.empty(), rules(), now())
                     .orElseThrow(() -> new IllegalStateException("sleeper has no waking hour " + actor.value()))));
         }
     }

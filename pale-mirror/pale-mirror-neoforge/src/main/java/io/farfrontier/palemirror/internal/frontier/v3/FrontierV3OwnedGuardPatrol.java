@@ -68,6 +68,7 @@ final class FrontierV3OwnedGuardPatrol {
             if (mission.watchUntil() == 0) { clear(); return new Result(Optional.of(mission.watching(Math.addExact(tick, rules.watchTicks()))), Optional.empty(), Optional.empty(), "BEGIN_WATCH"); }
             if (tick < mission.watchUntil()) { clear(); return idle("WATCHING"); }
         }
+        if (!GuardRelief.onWatch(duty, environment.geometry().bootstrap().ruleset().residentLife(), tick)) { clear(); return idle("OFF_WATCH"); }
         long ordinal = mission == null ? 0 : Math.incrementExact(mission.visitOrdinal());
         var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
         var current = new Input(environment.geometry(), duty, body, roster, List.copyOf(services), ordinal);

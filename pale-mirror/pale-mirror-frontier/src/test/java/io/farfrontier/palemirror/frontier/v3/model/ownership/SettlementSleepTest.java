@@ -52,7 +52,7 @@ class SettlementSleepTest {
             var vacancy = near ? Optional.<ActorBodyTravel.Vacancy>empty()
                     : Optional.of(new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var event = SettlementSleepReview.review(home, new SettlementSleepReview.Input(home.revision(), person(),
-                    new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), Optional.of(bed), refused, seat, called, tick), LIFE, Set.copyOf(BEDS));
+                    new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), Optional.of(bed), refused, seat, called, Optional.empty(), tick), LIFE, Set.copyOf(BEDS));
             event.ifPresent(value -> home = SettlementActivityCodec.event(SettlementActivityCodec.event(value)).apply(home));
             assertEquals(home, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home)));
             return event.isPresent();

@@ -28,12 +28,23 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public record NativeFact(CommandId id, SecurityEvent fact, long tick) {
         public NativeFact { Objects.requireNonNull(id); Objects.requireNonNull(fact); if (tick < 0) throw new IllegalArgumentException("negative native security time"); }
     }
-    public record Policy(int staffingLimit, int rangedPercent) {
+    public record Policy(int staffingLimit, int rangedPercent, int nightWatchPermille, boolean shifts) {
+        public Policy(int staffingLimit, int rangedPercent) { this(staffingLimit, rangedPercent, 0, false); }
         public Policy {
-            if (staffingLimit < 0 || staffingLimit > SimulationCapacity.MAX_RESIDENTS || rangedPercent < 0 || rangedPercent > 75)
+            if (staffingLimit < 0 || staffingLimit > SimulationCapacity.MAX_RESIDENTS || rangedPercent < 0 || rangedPercent > 75
+                    || nightWatchPermille < 0 || nightWatchPermille > 1_000 || !shifts && nightWatchPermille != 0)
                 throw new IllegalArgumentException("guard staffing policy bound");
         }
-        public static Policy of(FrontierRuleset rules) { return new Policy(GuardEquipment.staffingLimit(rules), rules.security().rangedGuardPercent()); }
+        public static Policy of(FrontierRuleset rules) { 
+            var rest = rules.residentLife().rest();
+            return new Policy(GuardEquipment.staffingLimit(rules), rules.security().rangedGuardPercent(), rest.map(value -> value.nightWatchPermille()).orElse(0), rest.isPresent());
+        }
+        /** The shift that is short of its share once one more guard joins. */
+        Optional<GuardShift> joining(java.util.Collection<Appointment> serving) {
+            if (!shifts) return Optional.empty();
+            long night = serving.stream().filter(value -> value.duty().shift().equals(Optional.of(GuardShift.NIGHT))).count();
+            return Optional.of(night < (serving.size() + 1L) * nightWatchPermille / 1_000 ? GuardShift.NIGHT : GuardShift.DAY);
+        }
         public int rangedTarget(int total) { return GuardEquipment.rangedTarget(rangedPercent, total); }
     }
     /** This reference is a loan obligation, never a second authoritative resource claim. */
@@ -339,7 +350,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var attempt = require(offer, Phase.ACQUIRING);
         if (!execution.equals(attempt.acquire().successor())) throw new IllegalArgumentException("guard received another resident's execution grant");
         var proposal = attempt.offer(); var duty = new GuardDuty(proposal.duty(), owner.subject(), execution, proposal.item().id(), proposal.source(),
-                GuardDuty.Phase.EQUIPPING, 1, proposal.method());
+                GuardDuty.Phase.EQUIPPING, 1, proposal.method(), Optional.empty(), policy.joining(appointments.values()));
         long operation=lastOperationSequence;
         Optional<GuardStockService> stock=Optional.empty();
         if(proposal.stockOwner().isPresent()) {
@@ -542,7 +553,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         boolean equipped = request.visit().direction() == ActorContainerItemOrder.Direction.TAKE
                 && closed.filter(value -> value.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED).isPresent();
         var nextDuty = equipped ? duty.equipped() : new GuardDuty(duty.id(), duty.home(), duty.execution(), duty.weapon(), duty.source(),
-                duty.phase(), Math.incrementExact(duty.revision()), duty.method(), duty.mission());
+                duty.phase(), Math.incrementExact(duty.revision()), duty.method(), duty.mission(), duty.shift());
         var completed = new EquipmentCompletion(appointment.equipmentTransfer().orElseThrow(),
                 closed.isPresent() ? EquipmentResult.PHYSICAL_CLOSED : EquipmentResult.REFUSED, closed);
         var next = new java.util.LinkedHashMap<>(appointments);

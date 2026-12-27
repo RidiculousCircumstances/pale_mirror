@@ -931,7 +931,7 @@ final class FrontierV3ResidentEconomy {
                 var authority = residents.get(actor).authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
                 if (authority == null) { schedule(actor, tick); return; }
                 int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick);
-                SettlementSleepReview.nextReview(actor, person, bootstrap.ruleset().residentLife(), tick).ifPresent(at -> schedule(actor, at));
+                SettlementSleepReview.nextReview(actor, person, shift(actor), bootstrap.ruleset().residentLife(), tick).ifPresent(at -> schedule(actor, at));
                 schedule(actor, person.meal().isPresent() || person.production().isPresent() || person.sleep().isPresent()
                         || economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) || person.nutrition().accrueThrough(tick, bootstrap.ruleset().residentLife(), metabolism).wantsFood(bootstrap.ruleset().residentLife())
                         ? tick : person.nutrition().nextThresholdTick(bootstrap.ruleset().residentLife(), metabolism));
@@ -1271,10 +1271,20 @@ final class FrontierV3ResidentEconomy {
         private static Optional<io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse> seat(SettlementActivityState.Person person) {
             return person.meal().flatMap(SettlementActivityState.Meal::seat).or(() -> person.sleep().flatMap(HouseholdSleep::bed));
         }
+        private Optional<GuardRecruitmentState> security() {
+            return Optional.ofNullable(bindings.homes().get(home.owner.subject())).flatMap(value -> value.view()).map(value -> value.state());
+        }
+        private Optional<io.farfrontier.palemirror.frontier.v3.model.security.GuardShift> shift(SubjectId actor) {
+            return security().flatMap(value -> io.farfrontier.palemirror.frontier.v3.model.security.GuardRelief.shift(value, actor));
+        }
         /** Going to bed, lying in it and getting up. Returns whether the household was asked to change anything. */
         private boolean reviewSleep(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor, SettlementActivityState state, SettlementActivityState.Person activity,
-                ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorActuationId> hot, boolean called) {
+                ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorActuationId> hot, boolean mealFirst) {
             var life = bootstrap.ruleset().residentLife(); long tick = level.getGameTime(); var sleep = activity.sleep().orElse(null);
+            var security = security().orElse(null); var shift = shift(actor);
+            // A guard's hours are unknown until the security owner has recovered.
+            if (security == null && bindings.homes().containsKey(home.owner.subject())) { schedule(actor, tick + 20); return false; }
+            boolean called = mealFirst || security != null && io.farfrontier.palemirror.frontier.v3.model.security.GuardRelief.needs(security, state, actor, life, bootstrap.ruleset().security(), tick);
             var resident = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof net.minecraft.world.entity.Mob mob ? mob : null;
             var vacancy = hot.isEmpty() && body.travel().isEmpty() ? FrontierV3BodyVacancy.read(level, body) : Optional.<ActorBodyTravel.Vacancy>empty();
             var place = sleep == null ? Optional.ofNullable(ownBeds.get(actor)) : sleep.bed().map(io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse::place);
@@ -1285,11 +1295,12 @@ final class FrontierV3ResidentEconomy {
                         || FrontierV3SeatProvider.find(value.kind()).flatMap(provider -> provider.available(level, value, resident)).filter(Boolean.FALSE::equals).isPresent()).isPresent();
             var progress = sleep == null || sleep.bed().isEmpty() ? Optional.<ResidentSeatProgress>empty() : FrontierV3SeatAttempt.progress(level, bootstrap.worldId(), resident,
                     residents.get(actor)::actuationFacts, authority, body, vacancy, sleep.bed().orElseThrow(), SettlementSleepReview.bedAction(sleep, authority, vacancy.isPresent()), seatAttempts);
-            var input = new SettlementSleepReview.Input(state.revision(), activity, new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), place, refused, progress, called, tick);
+            var input = new SettlementSleepReview.Input(state.revision(), activity, new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), place, refused, progress, called, shift, tick);
             if (SettlementSleepReview.review(state, input, life, beds).isEmpty()) {
                 // Most of a night nothing happens: look again when the sleeper would wake, and now and then at a body in sight.
-                if (sleep != null) schedule(actor, Math.min(SettlementSleepReview.nextReview(actor, activity, life, tick).orElse(Long.MAX_VALUE),
+                if (sleep != null) schedule(actor, Math.min(SettlementSleepReview.nextReview(actor, activity, shift, life, tick).orElse(Long.MAX_VALUE),
                         tick + (sleep.bed().filter(use -> use.pendingBody().isPresent()).isPresent() ? 1 : hot.isEmpty() ? 200 : sleep.asleep() && !sleep.bedSettled() ? 40 : 5)));
+                else if (called && !mealFirst) schedule(actor, tick + 200);
                 return false;
             }
             progress.ifPresent(value -> seatReviews.put(actor, value));

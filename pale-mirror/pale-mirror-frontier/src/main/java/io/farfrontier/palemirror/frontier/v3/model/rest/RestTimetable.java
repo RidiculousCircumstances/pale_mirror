@@ -1,25 +1,37 @@
 package io.farfrontier.palemirror.frontier.v3.model.rest;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.security.GuardShift;
 import java.util.Objects;
+import java.util.Optional;
 
 /** What one person's hours prefer, and what they then do about being tired. Hours shift priorities; they forbid nothing:
  * by day only great tiredness sends a person to bed, at night ordinary tiredness is enough, on duty only exhaustion.
  * This is the single decision behind going to sleep, waking and being offered new work. */
-public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, boolean duty) {
+public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, int dutyStart, int dutyTicks) {
     public enum Hours { ANYTHING, SLEEP, DUTY }
 
     public RestTimetable {
-        if (dayTicks < 2 || sleepStart < 0 || sleepStart >= dayTicks || sleepTicks < 1 || sleepTicks >= dayTicks)
+        if (dayTicks < 2 || sleepStart < 0 || sleepStart >= dayTicks || sleepTicks < 1 || sleepTicks >= dayTicks
+                || dutyStart < 0 || dutyStart >= dayTicks || dutyTicks < 0 || dutyTicks + sleepTicks > dayTicks)
             throw new IllegalArgumentException("invalid personal timetable");
     }
     /** A habit of the person, not a shift: some turn in earlier, some later. */
     public static RestTimetable of(SubjectId person, int dayTicks, RestRules rules) {
         int habit = Math.floorMod(Objects.requireNonNull(person).value().hashCode(), 2 * rules.personalSpreadTicks() + 1) - rules.personalSpreadTicks();
-        return new RestTimetable(dayTicks, Math.floorMod(rules.sleepStartTick() + habit, dayTicks), rules.sleepTicks(), false);
+        return new RestTimetable(dayTicks, Math.floorMod(rules.sleepStartTick() + habit, dayTicks), rules.sleepTicks(), 0, 0);
     }
+    /** A guard serves by day or by night. Most of the free time follows the watch, so the guard is up well before the next one. */
+    public static RestTimetable of(SubjectId person, Optional<GuardShift> shift, int dayTicks, RestRules rules) {
+        if (shift.isEmpty()) return of(person, dayTicks, rules);
+        int start = shift.orElseThrow() == GuardShift.DAY ? 0 : dayTicks / 2, free = Math.max(0, dayTicks - rules.guardServiceTicks() - rules.sleepTicks());
+        return new RestTimetable(dayTicks, Math.floorMod(start + rules.guardServiceTicks() + free * 3 / 4, dayTicks), rules.sleepTicks(), start, rules.guardServiceTicks());
+    }
+    /** Ticks since the last watch ended, zero during one. */
+    public long sinceDuty(long tick) { return at(tick) == Hours.DUTY || dutyTicks == 0 ? 0 : Math.floorMod(tick - dutyStart - dutyTicks, (long) dayTicks); }
     public Hours at(long tick) {
-        return Math.floorMod(tick - sleepStart, (long) dayTicks) < sleepTicks ? Hours.SLEEP : duty ? Hours.DUTY : Hours.ANYTHING;
+        return Math.floorMod(tick - sleepStart, (long) dayTicks) < sleepTicks ? Hours.SLEEP
+                : Math.floorMod(tick - dutyStart, (long) dayTicks) < dutyTicks ? Hours.DUTY : Hours.ANYTHING;
     }
     /** True when this awake person should lie down now instead of starting anything new. */
     public boolean sleepy(ResidentFatigue fatigue, RestRules rules, long tick) {
@@ -32,9 +44,8 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, boolea
     }
     /** The next instant either answer can change if nobody interferes. */
     public long nextChange(ResidentFatigue fatigue, RestRules rules, long tick) {
-        long next = Math.addExact(tick, dayTicks - Math.floorMod(tick - sleepStart, (long) dayTicks));
-        long end = Math.addExact(tick, dayTicks - Math.floorMod(tick - sleepStart - sleepTicks, (long) dayTicks));
-        next = Math.min(next, end);
+        long next = Math.min(boundary(tick, sleepStart), boundary(tick, sleepStart + sleepTicks));
+        if (dutyTicks > 0) next = Math.min(next, Math.min(boundary(tick, dutyStart), boundary(tick, dutyStart + dutyTicks)));
         if (fatigue.mode().asleep()) next = Math.min(next, fatigue.boundTick(rules));
         else {
             int threshold = threshold(at(tick), rules);
@@ -42,6 +53,7 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, boolea
         }
         return Math.max(Math.addExact(tick, 1), next);
     }
+    private long boundary(long tick, int hour) { return Math.addExact(tick, dayTicks - Math.floorMod(tick - hour, (long) dayTicks)); }
     private static int threshold(Hours hours, RestRules rules) {
         return switch (hours) { case SLEEP -> rules.nightSleepBelowUnits(); case ANYTHING -> rules.veryTiredBelowUnits(); case DUTY -> 1; };
     }

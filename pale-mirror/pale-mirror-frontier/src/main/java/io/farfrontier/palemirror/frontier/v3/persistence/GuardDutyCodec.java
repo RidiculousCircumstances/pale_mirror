@@ -9,13 +9,17 @@ final class GuardDutyCodec {
     static void write(DataOutputStream out, GuardDuty value) throws IOException {
         out.writeUTF(value.id().value()); out.writeUTF(value.home().value()); ActorExecutionStateCodec.writeId(out, value.execution());
         out.writeUTF(value.weapon().value()); ShipmentStateCodec.endpoint(out, value.source());
-        out.writeByte(value.phase().wireTag()); out.writeLong(value.revision()); out.writeByte(value.method().wireTag());
+        out.writeByte(value.phase().wireTag() | io.farfrontier.palemirror.frontier.v3.model.security.GuardShift.wireTag(value.shift()) << 4); out.writeLong(value.revision()); out.writeByte(value.method().wireTag());
         out.writeBoolean(value.mission().isPresent()); if (value.mission().isPresent()) mission(out, value.mission().orElseThrow());
     }
     static GuardDuty read(DataInputStream in) throws IOException {
-        return new GuardDuty(new SubjectId(in.readUTF()), new SubjectId(in.readUTF()), ActorExecutionStateCodec.readId(in),
-                new SubjectId(in.readUTF()), ShipmentStateCodec.endpoint(in), GuardDuty.Phase.require(in.readUnsignedByte()), in.readLong(),
-                        io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.require(in.readUnsignedByte()), in.readBoolean() ? Optional.of(mission(in)) : Optional.empty());
+        var id = new SubjectId(in.readUTF()); var home = new SubjectId(in.readUTF()); var execution = ActorExecutionStateCodec.readId(in);
+        var weapon = new SubjectId(in.readUTF()); var source = ShipmentStateCodec.endpoint(in);
+        // The upper half was always zero before guards had shifts.
+        int phase = in.readUnsignedByte();
+        return new GuardDuty(id, home, execution, weapon, source, GuardDuty.Phase.require(phase & 15), in.readLong(),
+                        io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.require(in.readUnsignedByte()), in.readBoolean() ? Optional.of(mission(in)) : Optional.empty(),
+                        io.farfrontier.palemirror.frontier.v3.model.security.GuardShift.fromWireTag(phase >> 4));
     }
     static void writeAll(DataOutputStream out, Map<SubjectId, GuardDuty> guards) throws IOException {
         out.writeInt(guards.size());

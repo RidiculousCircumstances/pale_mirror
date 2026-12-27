@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 13, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 14, WITHOUT_SHIFTS = 13, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -250,6 +250,7 @@ public final class GuardRecruitmentCodec {
     public static byte[] snapshot(GuardRecruitmentState state) {
         return write(out -> {
             out.writeByte(FORMAT); ResidentAuthorityCodec.owner(out, state.owner()); out.writeInt(state.policy().staffingLimit()); out.writeInt(state.policy().rangedPercent());
+            out.writeInt(state.policy().nightWatchPermille()); out.writeBoolean(state.policy().shifts());
             out.writeLong(state.revision()); out.writeLong(state.acceptedOfferSequence()); out.writeLong(state.lastOperationSequence());
             out.writeInt(state.appointments().size());
             for (var appointment : state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id())).toList()) {
@@ -287,7 +288,9 @@ public final class GuardRecruitmentCodec {
     }
     public static GuardRecruitmentState snapshot(byte[] bytes) {
         return read(bytes, in -> {
-            format(in); var owner = ResidentAuthorityCodec.owner(in); var policy = new GuardRecruitmentState.Policy(in.readInt(), in.readInt());
+            int format = format(in); var owner = ResidentAuthorityCodec.owner(in);
+            var policy = format == WITHOUT_SHIFTS ? new GuardRecruitmentState.Policy(in.readInt(), in.readInt())
+                    : new GuardRecruitmentState.Policy(in.readInt(), in.readInt(), in.readInt(), in.readBoolean());
             long revision = in.readLong(), accepted = in.readLong(), operation = in.readLong(); int count = in.readInt();
             if (count < 0 || count > policy.staffingLimit()) throw new IOException("guard appointment retention bound");
             var appointments = new LinkedHashMap<SubjectId, GuardRecruitmentState.Appointment>();
@@ -404,8 +407,10 @@ public final class GuardRecruitmentCodec {
     private static EquipmentActorDrop.Prepared actorDrop(DataInputStream in) throws IOException {
         if(!(ExactEquipmentCodec.change(in) instanceof EquipmentActorDrop.Prepared request))throw new IOException("untyped return disposal preparation");return request;
     }
-    private static void format(DataInputStream in) throws IOException {
-        if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported guard recruitment format; create a fresh world");
+    private static int format(DataInputStream in) throws IOException {
+        int format = in.readUnsignedByte();
+        if (format == FORMAT || format == WITHOUT_SHIFTS) return format;
+        throw new IOException("unsupported guard recruitment format; create a fresh world");
     }
     @FunctionalInterface private interface Writer { void write(DataOutputStream out) throws IOException; }
     @FunctionalInterface private interface Reader<T> { T read(DataInputStream in) throws IOException; }
