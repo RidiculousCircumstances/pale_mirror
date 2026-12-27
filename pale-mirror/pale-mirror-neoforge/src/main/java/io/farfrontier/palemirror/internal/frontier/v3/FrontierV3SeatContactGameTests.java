@@ -70,7 +70,7 @@ public final class FrontierV3SeatContactGameTests {
     @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 200)
     public static void acceptedContactPermissionActuallyEntersExitsAndLeavesNoRepeatedExit(GameTestHelper helper) {
-        entersAndLeaves(helper, contact(helper), net.minecraft.world.entity.Mob::isPassenger);
+        entersAndLeaves(helper, contact(helper), net.minecraft.world.entity.Mob::isPassenger, actor -> { });
     }
     /** The same contact protocol puts a resident to bed: it lies down, is observed lying, and stands up beside the bed. */
     @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
@@ -80,9 +80,14 @@ public final class FrontierV3SeatContactGameTests {
         entersAndLeaves(helper, contact(helper, fixture), actor -> {
             helper.assertValueEqual(beds.available(helper.getLevel(), fixture.place(), visitor), Optional.of(!actor.isSleeping()), "one bed holds one sleeper");
             return actor.isSleeping();
+        }, actor -> {
+            // A resident with a will of its own sinks from where Minecraft laid it onto the mattress within a few ticks.
+            var head = fixture.chair(); double mattress = helper.getLevel().getBlockState(head).getCollisionShape(helper.getLevel(), head).max(net.minecraft.core.Direction.Axis.Y);
+            helper.assertTrue(actor.getY() > head.getY() + mattress, "a body is laid above the mattress"); actor.setPos(actor.getX(), head.getY() + mattress, actor.getZ());
         });
     }
-    private static void entersAndLeaves(GameTestHelper helper, ContactSubject context, java.util.function.Predicate<net.minecraft.world.entity.Mob> inside) {
+    private static void entersAndLeaves(GameTestHelper helper, ContactSubject context, java.util.function.Predicate<net.minecraft.world.entity.Mob> inside,
+            java.util.function.Consumer<net.minecraft.world.entity.Mob> settling) {
         var fixture = context.fixture(); var level = helper.getLevel();
         var actor = fixture.authority().body().actorId(); var authority = context.authority(); var body = context.body(); var bounds = context.bounds();
         var request = authority.current().orElseThrow().request();
@@ -105,6 +110,7 @@ public final class FrontierV3SeatContactGameTests {
                 helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, current, Optional.empty(), use, Optional.of(action), attempts).isEmpty(),
                         "native invocation cannot itself fabricate the independent body observation");
                 helper.assertTrue(inside.test(fixture.actor()) == (action == SeatUse.Action.ENTER), "the actual body must enter and then leave its exact carrier");
+                if (action == SeatUse.Action.ENTER) settling.accept(fixture.actor());
                 var observed = FrontierV3SupportedBodyCapture.observe(level, fixture.actor()).orElseThrow(); var previous = current.body().location();
                 current = changed(current, new ActorBodyOwnerEvent.Observed(new ActorBodyInspected(fixture.authority().body(), ActorBodyInspected.Source.INDEXED_LIVING,
                         previous.body(), previous.condition().health(), observed, previous.condition().health(), Optional.of(request.successor()), Optional.empty(), Optional.empty())), bounds);
