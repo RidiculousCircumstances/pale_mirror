@@ -46,7 +46,7 @@ final class FrontierV3PhysicalPathInspection {
             // departure or native corner cutting). Recheck the actual remaining
             // first segment; only future segments begin at their graph centres.
             boolean clear = index == first
-                    ? FrontierV3PathClearance.move(level, actor, actor.position(), FrontierV3PathClearance.point(level, actor, proof.nodes()[index]))
+                    ? FrontierV3PathClearance.approach(level, actor, proof.nodes()[index])
                     : FrontierV3PathClearance.edge(level, actor, proof.nodes()[index - 1], proof.nodes()[index]);
             if (!clear)
                 return Optional.of(new FrontierV3PhysicalPathPolicy.Rejection(

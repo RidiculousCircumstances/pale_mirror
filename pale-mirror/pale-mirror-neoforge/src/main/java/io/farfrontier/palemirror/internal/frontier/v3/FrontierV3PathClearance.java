@@ -28,7 +28,10 @@ final class FrontierV3PathClearance {
         // Vanilla rounds a grounded half-height contact up to its start node.
         // That cell's centre need not be occupiable. The actual already-present
         // body departs directly to the first neighbour, still sweeping every box.
-        if (first == 0 && path.getNodeCount() > 1 && query.observedStart(path.getNode(0).asBlockPos())) first = 1;
+        // Beside an open door leaf only the start cell's centre faces the opening:
+        // then the start node stays the first step and the body aligns before leaving.
+        if (first == 0 && path.getNodeCount() > 1 && query.observedStart(path.getNode(0).asBlockPos())
+                && (query.move(origin, query.point(path.getNode(1).asBlockPos())) || !query.alignsAt(path.getNode(0).asBlockPos()))) first = 1;
         for (int i = first; i < path.getNodeCount(); i++) {
             var next = query.point(path.getNode(i).asBlockPos());
             var from = i == first ? origin : query.point(path.getNode(i - 1).asBlockPos());
@@ -39,6 +42,12 @@ final class FrontierV3PathClearance {
     }
     static boolean edge(ServerLevel level, Mob actor, BlockPos from, BlockPos to) {
         return new Query(level, actor, actor.getNavigation().getNodeEvaluator().canOpenDoors()).edge(from, to);
+    }
+    /** The remaining first segment. A door shut in front of its operator is still a passage:
+     * the passage owner opens it, or holds the body, before any movement is actuated. */
+    static boolean approach(ServerLevel level, Mob actor, BlockPos next) {
+        var query = new Query(level, actor, actor.getNavigation().getNodeEvaluator().canOpenDoors());
+        return query.move(actor.position(), query.point(next));
     }
     static boolean move(ServerLevel level, Mob actor, Vec3 from, Vec3 to) {
         return new Query(level, actor).move(from, to);
@@ -70,7 +79,15 @@ final class FrontierV3PathClearance {
             return value;
         }
         boolean edge(BlockPos from, BlockPos to) { return edge(from, to, false); }
-        boolean edge(BlockPos from, BlockPos to, boolean departing) { return move(departing ? origin : point(from), point(to)); }
+        boolean edge(BlockPos from, BlockPos to, boolean departing) {
+            if (!departing) return move(point(from), point(to));
+            return move(origin, point(to)) || observedStart(from) && alignsAt(from) && move(point(from), point(to));
+        }
+        /** A level step onto the start cell's own centre; never a climb onto its furniture. */
+        private boolean alignsAt(BlockPos start) {
+            var centre = point(start);
+            return Math.abs(centre.y - origin.y) < 1.0e-3 && move(origin, centre);
+        }
         private boolean observedStart(BlockPos node) {
             return actor.onGround() && node.getX() == net.minecraft.util.Mth.floor(origin.x) && node.getZ() == net.minecraft.util.Mth.floor(origin.z)
                     && node.getY() == net.minecraft.util.Mth.floor(origin.y + .5D);
