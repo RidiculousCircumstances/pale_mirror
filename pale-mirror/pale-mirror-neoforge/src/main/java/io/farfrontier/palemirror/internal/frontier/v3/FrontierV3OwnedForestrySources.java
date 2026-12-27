@@ -57,11 +57,18 @@ final class FrontierV3OwnedForestrySources {
             var receipt = capture.delivery.join(); owner.published(new PersistentForestry.Projection(receipt.state().revision(), receipt.state())); captures.remove(id); return;
         }
         if (capture == null) {
+            var growth = state.regrowth(level.getGameTime());
+            if (growth.isPresent()) {
+                var grown = new Capture(growth.orElseThrow().expected());
+                grown.delivery = ask(owner, reply -> new PersistentForestry.Grow(growth.orElseThrow(), reply));
+                captures.put(id, grown); return;
+            }
             var sources = state.sources().values().stream().sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
             int selected = Math.floorMod(cursors.getOrDefault(id, 0), sources.size()); cursors.put(id, selected + 1); var source = sources.get(selected);
             if (source.tree().declaration().footprint().stream().anyMatch(column -> bindings.forestColumns().getOrDefault(column, List.of()).stream()
                     .noneMatch(declaration -> declaration.owner() == owner && declaration.tree().equals(source.tree().reference())))) return;
-            if (source.tree().remaining() == 0 || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) return;
+            // A felled site waiting for its sapling needs its saved image back after a visit by a player.
+            if (source.tree().remaining() == 0 && source.ripeAt().isEmpty() || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()) return;
             captures.put(id, new Capture(source)); bindings.signalEconomicReady(owner.owner, ready); return;
         }
         if (!capture.expected.equals(state.sources().get(capture.expected.tree().declaration().id())) || capture.columns.stream().anyMatch(column ->
@@ -103,7 +110,7 @@ final class FrontierV3OwnedForestrySources {
         var owner = declaration.owner();
         var current = owner.state().map(state -> state.sources().get(declaration.tree().id())).orElse(null);
         if (current != null && current.tree().reference().equals(declaration.tree())
-                && current.tree().remaining() == 0 && alreadyPresented(current, column, raw))
+                && current.tree().remaining() == 0 && current.ripeAt().isEmpty() && alreadyPresented(current, column, raw))
             return CompletableFuture.completedFuture(raw);
         return ask(owner, reply -> new PersistentForestry.BeginLoad(declaration.tree(), column, reply)).thenComposeAsync(receipt -> {
             if (!receipt.accepted()) throw new IllegalStateException("forest source load lost its admitted generation");

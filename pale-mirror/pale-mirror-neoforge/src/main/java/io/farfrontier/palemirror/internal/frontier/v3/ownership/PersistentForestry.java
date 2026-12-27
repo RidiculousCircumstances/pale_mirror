@@ -16,7 +16,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Home-owned forest continuation. Shared land admission waits in messages;
  * source generations and native-load freezes remain this owner's state. */
 public final class PersistentForestry extends EventSourcedBehavior<PersistentForestry.Command, ForestryOwnerState.Change, ForestryOwnerState> {
-    public sealed interface Command permits OwnerStop, Read, Offer, Capture, BeginLoad, Presented, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, StockChanged,
+    public sealed interface Command permits OwnerStop, Read, Offer, Capture, Grow, BeginLoad, Presented, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, StockChanged,
             AuthorityDelivered, ToolDelivered, StockDelivered, CheckpointDelivered, WorkRetry, WorkCompleted, WorkCancelled, NativeAcknowledged, ObserveLog { }
     public record WorkCompleted(ForestryJob expected, ForestryJob.Completion completion, long tick, ActorRef<Receipt> reply) implements Command { }
     public record WorkCancelled(ForestryJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
@@ -40,6 +40,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record Offer(ForestryOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
     public record Capture(ForestryOwnerState.SourceCaptured observation, ActorRef<Receipt> reply) implements Command { }
+    public record Grow(ForestryOwnerState.Regrown growth, ActorRef<Receipt> reply) implements Command { }
     public record BeginLoad(TreeReference tree, ForestRegion column, ActorRef<Receipt> reply) implements Command { }
     public record Presented(ForestryOwnerState.SourcePresented observation, ActorRef<Receipt> reply) implements Command { }
     private record Delivered(UUID lifetime, ForestryOwnerState.Pending expected, PersistentLandUse.Receipt receipt, Throwable error) implements Command { }
@@ -189,7 +190,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 })
                 .onCommand(WorkRetry.class, (state, command) -> {
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
-                        return Effect().persist(new ForestryOwnerState.ChildApplied(job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
+                        return Effect().persist(ForestryOwnerState.ChildApplied.settle(rules.forestry(), job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
                     }
                     for (var job : state.jobs().values()) if (job.phase() == ForestryJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
                         var next = acknowledged(job, job.changedAt());
@@ -210,10 +211,16 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                     try { command.observation().apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
+                .onCommand(Grow.class, (state, command) -> {
+                    try { command.growth().apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(command.growth()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
                 .onCommand(BeginLoad.class, (state, command) -> {
                     var source = state.sources().get(command.tree().id());
-                    if (source == null || !source.tree().reference().equals(command.tree())) return Effect().reply(command.reply(), new Receipt(false, state));
-                    var key = new SourceColumn(command.tree(), command.column()); sourceLoads.computeIfAbsent(key, ignored -> new HashSet<>()).add(command.reply());
+                    // The chunk index may still name the generation before the last growth; the site is the same.
+                    if (source == null || source.tree().reference().generation() < command.tree().generation() || !source.tree().reference().region().equals(command.tree().region()))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var key = new SourceColumn(source.tree().reference(), command.column()); sourceLoads.computeIfAbsent(key, ignored -> new HashSet<>()).add(command.reply());
                     if (source.surface().filter(value -> value.loading().contains(command.column())).isPresent()) { resumeSourceLoads(state); return Effect().none(); }
                     var change = new ForestryOwnerState.SourceLoading(source, command.column()); change.apply(state);
                     return Effect().persist(change).thenRun(this::publishAndResume);

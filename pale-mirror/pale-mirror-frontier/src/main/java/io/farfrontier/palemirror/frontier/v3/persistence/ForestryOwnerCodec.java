@@ -50,7 +50,9 @@ public final class ForestryOwnerCodec {
                 case ForestryOwnerState.JobChanged value -> {
                     out.writeByte(6); CombatWire.id(out, value.actor()); ForestryJobCodec.optional(out, value.expected()); ForestryJobCodec.optional(out, value.next());
                 }
-                case ForestryOwnerState.ChildApplied value -> { out.writeByte(7); ForestryJobCodec.write(out, value.expected()); out.writeLong(value.tick()); }
+                case ForestryOwnerState.ChildApplied value -> { out.writeByte(value.ripeAt().isPresent() ? 9 : 7); ForestryJobCodec.write(out, value.expected()); out.writeLong(value.tick());
+                    if (value.ripeAt().isPresent()) out.writeLong(value.ripeAt().orElseThrow()); }
+                case ForestryOwnerState.Regrown value -> { out.writeByte(10); source(out, value.expected()); out.writeLong(value.tick()); }
                 case ForestryOwnerState.SourcePresented value -> {
                     out.writeByte(5); source(out, value.expected()); column(out, value.column()); image(out, value.presented()); out.writeInt(value.conflicts().size());
                     for (int log : value.conflicts().stream().sorted().toList()) out.writeInt(log);
@@ -76,6 +78,8 @@ public final class ForestryOwnerCodec {
             case 6 -> new ForestryOwnerState.JobChanged(CombatWire.id(in), ForestryJobCodec.optional(in), ForestryJobCodec.optional(in));
             case 7 -> new ForestryOwnerState.ChildApplied(ForestryJobCodec.read(in), in.readLong());
             case 8 -> new ForestryOwnerState.LogObserved(source(in), in.readInt(), ExtractionSiteStateCodec.readBlock(in));
+            case 9 -> new ForestryOwnerState.ChildApplied(ForestryJobCodec.read(in), in.readLong(), Optional.of(in.readLong()));
+            case 10 -> new ForestryOwnerState.Regrown(source(in), in.readLong());
             default -> throw new IOException("unknown independent forestry event");
         });
     }
@@ -88,23 +92,24 @@ public final class ForestryOwnerCodec {
     private static void source(DataOutputStream out, ForestryOwnerState.Source value) throws IOException {
         ForestStateCodec.writeSource(out, value.tree()); right(out, value.operation(), value.area()); grant(out, value.grant());
         // Bit 0 alone is the earlier form of a tree without cleared foliage.
-        out.writeByte((value.surface().isPresent() ? 1 : 0) | (value.tree().cleared().isEmpty() ? 0 : 2));
+        out.writeByte((value.surface().isPresent() ? 1 : 0) | (value.tree().cleared().isEmpty() ? 0 : 2) | (value.ripeAt().isPresent() ? 4 : 0));
         if (!value.tree().cleared().isEmpty()) ForestStateCodec.writeCleared(out, value.tree());
         if (value.surface().isPresent()) {
             var surface = value.surface().orElseThrow(); out.writeLong(surface.generation()); image(out, surface.saved()); out.writeInt(surface.loading().size());
             for (var column : surface.loading().stream().sorted().toList()) column(out, column); out.writeBoolean(surface.cold());
         }
+        if (value.ripeAt().isPresent()) out.writeLong(value.ripeAt().orElseThrow());
     }
     private static ForestryOwnerState.Source source(DataInputStream in) throws IOException {
         var tree = ForestStateCodec.readSource(in); var operation = operation(in); var area = area(in); var grant = grant(in); var surface = Optional.<ForestrySurface>empty();
-        int form = in.readUnsignedByte(); if (form > 3) throw new IOException("unknown owned tree form");
+        int form = in.readUnsignedByte(); if (form > 7) throw new IOException("unknown owned tree form");
         if ((form & 2) != 0) tree = ForestStateCodec.readCleared(in, tree);
         if ((form & 1) != 0) {
             long generation = in.readLong(); var image = image(in); var loading = new HashSet<ForestRegion>();
             for (int i = 0, count = count(in, TreeBlocks.MAX_LOGS); i < count; i++) if (!loading.add(column(in))) throw new IOException("duplicate tree load column");
             surface = Optional.of(new ForestrySurface(tree.reference(), generation, image, loading, in.readBoolean()));
         }
-        return new ForestryOwnerState.Source(tree, operation, area, grant, surface);
+        return new ForestryOwnerState.Source(tree, operation, area, grant, surface, (form & 4) != 0 ? Optional.of(in.readLong()) : Optional.empty());
     }
     private static void right(DataOutputStream out, SiteUseState.Operation operation, SiteUseState.Area area) throws IOException {
         out.writeByte(operation.kind().wireTag()); out.writeUTF(operation.id().value()); out.writeUTF(area.id().value()); out.writeByte(area.kind().wireTag());

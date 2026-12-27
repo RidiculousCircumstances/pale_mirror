@@ -35,18 +35,34 @@ final class FrontierV3StoredForestryImage {
         if (captured.isEmpty()) return Optional.empty(); var forest = captured.orElseThrow();
         FrontierV3GenerationConfiguration.require(bootstrap, forest.seed(), forest.configuration());
         var reference = TreeReference.declaredBy(tree);
-        if (!forest.region().equals(column) || !(forest.trees().contains(tree) || forest.links().stream().anyMatch(value -> value.tree().equals(reference.id())
-                && value.generation() == reference.generation() && value.owner().equals(reference.region())))) return Optional.empty();
+        if (!forest.region().equals(column) || !(forest.trees().stream().anyMatch(tree::grewFrom) || forest.links().stream().anyMatch(value -> value.tree().equals(reference.id())
+                && value.generation() <= reference.generation() && value.owner().equals(reference.region())))) return Optional.empty();
         // Use the neutral structure grammar shared by every natural source.
         return Optional.of(FrontierV3StoredFabric.positions(bootstrap, blocks.image()));
     }
     record Projection(CompoundTag raw, Map<Integer, BlockExtraction.Block> presented, Set<Integer> conflicts) {
         Projection { presented = Map.copyOf(presented); conflicts = Set.copyOf(conflicts); }
     }
+    /** Logs that grew unseen get natural leaves around the top of the trunk, only into air of this column. */
+    private void crown(TreeDescriptor tree, List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> grown) {
+        if (grown.isEmpty()) return;
+        int top = 0;
+        for (int log = 0; log < tree.logs().size(); log++) top = Math.max(top, tree.logs().position(tree.origin(), log).y());
+        for (var log : grown) if (log.y() >= top - 2 && log.y() > tree.origin().y())
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= 1; y++) {
+                int distance = Math.abs(x) + Math.abs(z) + y;
+                var position = log.offset(x, y, z);
+                if (distance == 0 || distance > (log.y() == top ? 2 : 3) || !ForestRegion.containing(position).equals(column)
+                        || !ForestrySurface.AIR.equals(FrontierV3MinecraftBlockExtraction.describe(blocks.block(position)))) continue;
+                blocks.set(position, FrontierV3MinecraftBlockExtraction.block(new BlockExtraction.Block(tree.species() + "_leaves",
+                        Map.of("distance", Integer.toString(distance), "persistent", "false", "waterlogged", "false"))));
+            }
+    }
     Projection project(ForestTree tree, ForestrySurface frozen) {
         frozen.require(tree);
         if (!frozen.loading().contains(column)) throw new IllegalArgumentException("tree source was not frozen before presentation");
         var presented = new HashMap<Integer, BlockExtraction.Block>(); var conflicts = new HashSet<Integer>();
+        var grown = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
         for (var entry : frozen.saved().entrySet()) {
             int log = entry.getKey(); var position = tree.declaration().logs().position(tree.declaration().origin(), log);
             if (!ForestRegion.containing(position).equals(column)) continue;
@@ -58,9 +74,13 @@ final class FrontierV3StoredForestryImage {
                         TreeReference.declaredBy(tree.declaration()), log, entry.getValue(), desired, actual);
                 conflicts.add(log); continue;
             }
-            if (!desired.orElseThrow().equals(entry.getValue())) blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
+            if (!desired.orElseThrow().equals(entry.getValue())) {
+                blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
+                if (tree.present(log)) grown.add(position);
+            }
             presented.put(log, desired.orElseThrow());
         }
+        crown(tree.declaration(), grown);
         // A leaf cut while nobody was near goes with the logs. Anything else placed there since stays.
         for (var entry : tree.cleared().entrySet()) if (ForestRegion.containing(entry.getKey()).equals(column)) {
             var actual = FrontierV3MinecraftBlockExtraction.describe(blocks.block(entry.getKey()));

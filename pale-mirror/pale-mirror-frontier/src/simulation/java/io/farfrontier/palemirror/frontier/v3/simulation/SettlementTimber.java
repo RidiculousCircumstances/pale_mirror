@@ -46,6 +46,21 @@ final class SettlementTimber {
         var successor = event.apply(forest);
         if (successor.sources() != forest.sources()) state.publishForest(forest, successor, queue.dispatch().tick());
         forest = successor;
+        // A visit adopts its last log before it releases the tree, so growth is looked up again at its own time.
+        if (event instanceof ForestryOwnerState.ChildApplied cut) cut.ripeAt().ifPresent(due -> {
+            var tree = cut.expected().work().orElseThrow().felling().tree().id();
+            if (forest.sources().get(tree).ripeAt().isPresent()) queue.post(due, TurnQueue.Lane.INPUT, "forestry/growth", () -> grow(due));
+        });
+    }
+    private void grow(long due) {
+        turns.add(queue.dispatch());
+        forest.regrowth(due).ifPresent(event -> {
+            publish(event);
+            var tree = event.expected().tree().declaration();
+            audit.add(Map.of("tick", queue.dispatch().tick(), "regrown", tree.id().toString(), "generation", tree.generation() + 1,
+                    "logs", tree.logs().size(), "revision", forest.revision()));
+            changed.accept(this);
+        });
     }
     LandUseOwnerState land() { return land; }
     void publishLand(LandUseOwnerState predecessor, LandUseOwnerState next) {

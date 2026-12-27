@@ -1246,14 +1246,15 @@ final class FrontierV3SecurityOwners {
                 bindings.economyReady(handle.owner);
                 var state = handle.state().orElseThrow();
                 // Sources are retained permanently. Footprint membership changes
-                // only on admission, never on a cut, observation or load reply.
-                if (indexedForestCounts.getOrDefault(handle.owner.subject(), -1) != state.sources().size()) {
+                // only on admission or a new tree generation, never on a cut, observation or load reply.
+                int generations = state.sources().values().stream().mapToInt(source -> Math.toIntExact(source.tree().declaration().generation())).sum();
+                if (indexedForestCounts.getOrDefault(handle.owner.subject(), -1) != generations) {
                     var columns = new HashMap<ForestRegion, List<ForestryColumn>>();
                     forestries.values().forEach(home -> home.state().ifPresent(forest -> forest.sources().values().forEach(source -> {
                         var declaration = new ForestryColumn(home, source.tree().reference());
                         source.tree().declaration().footprint().forEach(column -> columns.computeIfAbsent(column, ignored -> new ArrayList<>()).add(declaration));
                     })));
-                    indexedForestCounts.put(handle.owner.subject(), state.sources().size());
+                    indexedForestCounts.put(handle.owner.subject(), generations);
                     bindings.forestColumns = columns.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
                             entry -> entry.getValue().stream().sorted(Comparator.comparing(value -> value.tree().id())).toList()));
                 }

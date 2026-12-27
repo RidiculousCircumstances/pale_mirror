@@ -29,7 +29,8 @@ public record ForestrySurface(TreeReference tree, long generation, Map<Integer, 
         require(source);
         if (!cold || source.remaining() == 0) return false;
         for (int log = 0; log < source.declaration().logs().size(); log++) if (source.present(log)
-                && !Objects.equals(saved.get(log), source.declaration().logs().block(log))) return false;
+                && !Objects.equals(saved.get(log), source.declaration().logs().block(log))
+                && !(source.declaration().generation() > 1 && AIR.equals(saved.get(log)))) return false;
         return true;
     }
     public ForestrySurface beginLoad(ForestTree source, ForestRegion column) {
@@ -59,6 +60,11 @@ public record ForestrySurface(TreeReference tree, long generation, Map<Integer, 
             else current = current.external(log);
         }
         return new Captured(current, new ForestrySurface(source.reference(), previous.map(value -> Math.incrementExact(value.generation())).orElse(1L), image, Set.of(), true));
+    }
+    /** Growth while nobody looks keeps the saved predecessor: the grown logs await their first presentation. */
+    ForestrySurface grown(ForestTree next) {
+        if (!cold || saved.size() != next.declaration().logs().size()) throw new IllegalArgumentException("tree growth lacks its saved site");
+        return new ForestrySurface(next.reference(), Math.incrementExact(generation), saved, Set.of(), true);
     }
     /** Called only after this domain has accepted its exact extraction result.
      * Native effects advance the predecessor; virtual effects await projection. */

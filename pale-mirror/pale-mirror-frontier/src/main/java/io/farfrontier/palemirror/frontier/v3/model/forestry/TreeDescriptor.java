@@ -25,6 +25,12 @@ public record TreeDescriptor(TreeId id, long generation, String provider, String
         for (int i = 0; i < logs.size(); i++) whole.put(logs.position(origin, i), logs.block(i));
         return Optional.of(new TreeDescriptor(id, generation, provider, species, origin, TreeBlocks.capture(origin, whole)));
     }
+    /** The tree grown again on the same roots: a new generation, never the old one restored. */
+    public TreeDescriptor nextGeneration() { return new TreeDescriptor(id, Math.incrementExact(generation), provider, species, origin, logs); }
+    public boolean grewFrom(TreeDescriptor earlier) {
+        return id.equals(earlier.id) && generation >= earlier.generation && provider.equals(earlier.provider) && species.equals(earlier.species)
+                && origin.equals(earlier.origin) && logs.equals(earlier.logs);
+    }
     public ForestRegion owningRegion() { return ForestRegion.containing(origin); }
     public Set<ForestRegion> footprint() {
         var result = new TreeSet<ForestRegion>();

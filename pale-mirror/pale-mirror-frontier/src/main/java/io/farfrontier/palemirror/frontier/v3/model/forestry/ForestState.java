@@ -162,6 +162,16 @@ public final class ForestState {
         var directory = new HashMap<>(addresses); directory.put(reference.id(), reference.region());
         return new ForestState(next, references, directory, bounds, work, nextWorkOrdinal);
     }
+    /** A replanted tree succeeds the generation that work took down completely. */
+    public ForestState regrow(ForestTree expected, ForestTree grown) {
+        if (!require(expected.reference()).equals(expected) || !expected.felled() || grown.revision() != 1
+                || !grown.declaration().equals(expected.declaration().nextGeneration()) || grown.remaining() != grown.declaration().logs().size())
+            throw new IllegalArgumentException("only a wholly felled tree grows again");
+        var region = expected.reference().region(); var part = new HashMap<>(regions.get(region));
+        part.put(expected.reference().id(), grown);
+        var next = new HashMap<>(regions); next.put(region, Map.copyOf(part));
+        return new ForestState(next, links, addresses, validatedBounds, work, nextWorkOrdinal);
+    }
     public ForestState replace(ForestTree expected, ForestTree replacement) {
         if (!require(expected.reference()).equals(expected) || !expected.declaration().equals(replacement.declaration())
                 || replacement.revision() <= expected.revision())

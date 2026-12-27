@@ -171,6 +171,6 @@ public final class TimberContinuation {
         var felling = opening == null ? felling(tree, result.route().destination().orElseThrow(), logs(tree))
                 : TimberWorkSelection.clear(knowledge, opening, tree, grant.execution(),
                         job.id().value() + "/" + tree.declaration().id().value() + "/" + tree.revision(), rules.forestry());
-        return new ForestryJob.Work(felling, 0, WorkProgress.pending(TimberWorkSelection.workUnits(rules, felling), tick), Optional.empty(), Optional.empty());
+        return new ForestryJob.Work(felling, 0, WorkProgress.pending(TimberWorkSelection.workUnits(rules, tree, felling), tick), Optional.empty(), Optional.empty());
     }
 }

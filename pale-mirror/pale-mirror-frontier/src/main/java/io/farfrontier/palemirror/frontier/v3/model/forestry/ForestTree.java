@@ -60,6 +60,8 @@ public final class ForestTree {
     public static ForestTree initial(TreeDescriptor declaration) {
         return new ForestTree(declaration, 1, new long[Math.ceilDiv(declaration.logs().size(), 64)]);
     }
+    /** Every log of this generation was taken by settlement work, none by a stranger. */
+    public boolean felled() { return remaining() == 0 && extractionOperations.size() == declaration.logs().size(); }
     public TreeDescriptor declaration() { return declaration; }
     public TreeReference reference() { return TreeReference.declaredBy(declaration); }
     public long revision() { return revision; }

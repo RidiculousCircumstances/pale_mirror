@@ -73,7 +73,16 @@ public final class TimberWorkSelection {
         }
         return TreeFelling.prepareClearing(tree, execution, clearing.station(), operation, rules, foliage);
     }
-    public static long workUnits(FrontierRuleset rules, TreeFelling felling) {
+    /** A visit that takes the whole tree also sets the next one. */
+    public static long workUnits(FrontierRuleset rules, ForestTree tree, TreeFelling felling) {
+        boolean last = !felling.clearing() && felling.batch().effects().size() == tree.remaining()
+                && tree.extractionOperations().size() + tree.remaining() == tree.declaration().logs().size();
+        return Math.addExact(workUnits(rules, felling), last ? plantingUnits(rules) : 0);
+    }
+    public static long plantingUnits(FrontierRuleset rules) {
+        return rules.forestry().replanting().map(ForestryRules.Replanting::workUnits).orElse(0);
+    }
+    private static long workUnits(FrontierRuleset rules, TreeFelling felling) {
         long units = 0;
         for (var effect : felling.batch().effects()) {
             var definition = rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT);
@@ -282,7 +291,7 @@ public final class TimberWorkSelection {
             traceSource = selected.tree().declaration().id().value().toString();
             var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
                     item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
-            long units = workUnits(rules, felling);
+            long units = workUnits(rules, selected.tree(), felling);
             traceGate = "OFFER_READY"; routeReason = "";
             var work = new ForestryJob.Work(felling, 0, WorkProgress.pending(units, input.tick()), Optional.empty(), Optional.empty());
             return Optional.of(new Result(Optional.of(new ForestryJob(acquire, ForestryJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),

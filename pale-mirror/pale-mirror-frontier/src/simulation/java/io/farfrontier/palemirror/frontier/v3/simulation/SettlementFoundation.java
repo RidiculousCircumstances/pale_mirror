@@ -33,10 +33,10 @@ final class SettlementFoundation {
             var earlier = before.sources().get(entry.getKey());
             if (entry.getValue() == earlier) continue;
             var tree = entry.getValue().tree();
-            var actual = next.require(tree.reference());
+            var actual = next.require(earlier == null ? tree.reference() : earlier.tree().reference());
             if (tree.equals(actual)) continue;
             if (earlier != null && !earlier.tree().equals(actual)) throw new IllegalStateException("stale forest publication");
-            next = next.replace(actual, tree);
+            next = tree.reference().equals(actual.reference()) ? next.replace(actual, tree) : next.regrow(actual, tree);
         }
         if (next != projection.forest()) project(FrontierWorldStateUpdate.begin().forest(next), now, "TIMBER", after.revision());
     }

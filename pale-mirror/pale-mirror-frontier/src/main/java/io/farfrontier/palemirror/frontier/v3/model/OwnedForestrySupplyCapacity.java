@@ -229,7 +229,8 @@ public final class OwnedForestrySupplyCapacity {
         var definition = rules.workCatalog().require(tree.harvest().logKind(), WorkOperation.EXTRACT);
         int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(worker.person, definition, rules.workCatalog()),
                 rules.tools(), worker.axe, rules.forestry().tool());
-        long cutting = Math.ceilDiv(Math.multiplyExact(Math.multiplyExact((long) tree.tree().remaining(), definition.workUnits()), 1000L), rate);
+        long cutting = Math.ceilDiv(Math.multiplyExact(Math.addExact(Math.multiplyExact((long) tree.tree().remaining(), definition.workUnits()),
+                io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.plantingUnits(rules)), 1000L), rate);
         long walk = Math.addExact(from.manhattanDistance(tree.tree().declaration().origin()), tree.tree().declaration().origin().manhattanDistance(tree.receiver()));
         return Math.max(1, Math.addExact(Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge()), cutting));
     }

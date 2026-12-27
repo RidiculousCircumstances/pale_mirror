@@ -9,8 +9,13 @@ import java.util.*;
 public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems,
                             int workersPerSettlement, int cargoItems, long reviewTicks,
                             ToolRequirement tool, List<TreeHarvestProfile> harvests, Optional<StarterEquipment> starterEquipment, Source source,
-                            Optional<FoliageClearing> clearing) {
+                            Optional<FoliageClearing> clearing, Optional<Replanting> replanting) {
     public enum Source { AUTHORED_PATCHES, NATIVE_TREES }
+    /** The woodcutter who takes a tree's last log sets its sapling. The next generation stands on the same roots after the growth time. */
+    public record Replanting(long growthTicks, int workUnits) {
+        public Replanting { if (growthTicks < 1 || workUnits < 1 || workUnits > 10_000) throw new IllegalArgumentException("invalid tree replanting"); }
+        String canonicalText() { return growthTicks + ":" + workUnits; }
+    }
     /** Leaves a woodcutter may cut to reach a covered trunk. They yield nothing. */
     public record FoliageClearing(int maximumBlocks, List<String> foliage) {
         public FoliageClearing {
@@ -31,11 +36,15 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
     public ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems, int workersPerSettlement,
             int cargoItems, long reviewTicks, ToolRequirement tool, List<TreeHarvestProfile> harvests,
             Optional<StarterEquipment> starterEquipment, Source source) {
-        this(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests, starterEquipment, source, Optional.empty());
+        this(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests, starterEquipment, source, Optional.empty(), Optional.empty());
     }
     public ForestryRules withClearing(FoliageClearing next) {
         return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
-                starterEquipment, source, Optional.of(next));
+                starterEquipment, source, Optional.of(next), replanting);
+    }
+    public ForestryRules withReplanting(Replanting next) {
+        return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
+                starterEquipment, source, clearing, Optional.of(next));
     }
     /** Historical producer explicitly declares authored patch ownership. */
     public ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems, int workersPerSettlement,
@@ -54,15 +63,15 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
     }
     public ForestryRules withStarterEquipment(String kind, int quantity) {
         return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
-                Optional.of(new StarterEquipment(kind, quantity)), source, clearing);
+                Optional.of(new StarterEquipment(kind, quantity)), source, clearing, replanting);
     }
     public ForestryRules withWorkers(int people) {
         return new ForestryRules(patches, reserveItems, resumeBelowItems, people, cargoItems, reviewTicks, tool, harvests,
-                starterEquipment, source, clearing);
+                starterEquipment, source, clearing, replanting);
     }
     public ForestryRules withReserve(int target, int resumeBelow) {
         return new ForestryRules(patches, target, resumeBelow, workersPerSettlement, cargoItems, reviewTicks,
-                tool, harvests, starterEquipment, source, clearing);
+                tool, harvests, starterEquipment, source, clearing, replanting);
     }
     public record Patch(String id, SubjectId knownBy, int innerRadius, int outerRadius,
                         int spacing, int densityPermille, long salt) {
@@ -77,7 +86,7 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
                 + ":" + spacing + ":" + densityPermille + ":" + salt; }
     }
     public ForestryRules {
-        Objects.requireNonNull(source); Objects.requireNonNull(clearing);
+        Objects.requireNonNull(source); Objects.requireNonNull(clearing); Objects.requireNonNull(replanting);
         if(source==Source.NATIVE_TREES && !patches.isEmpty())throw new IllegalArgumentException("native trees cannot carry authored forest patches");
         patches = List.copyOf(patches); starterEquipment = Objects.requireNonNull(starterEquipment); Objects.requireNonNull(tool); harvests = List.copyOf(harvests);
         if (patches.size() > 32 || patches.stream().map(Patch::id).distinct().count() != patches.size()
@@ -116,6 +125,7 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
                 + ":" + workersPerSettlement + ":" + cargoItems + ":" + reviewTicks + ":" + tool.canonicalText() + "|startup:" + starterEquipment + "|"
                 + harvests.stream().sorted(Comparator.comparing(TreeHarvestProfile::id)).map(TreeHarvestProfile::canonicalText)
                     .collect(java.util.stream.Collectors.joining(";"))
-                + clearing.map(value -> "|clearing:" + value.canonicalText()).orElse("");
+                + clearing.map(value -> "|clearing:" + value.canonicalText()).orElse("")
+                + replanting.map(value -> "|replanting:" + value.canonicalText()).orElse("");
     }
 }
