@@ -12,7 +12,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class PedestrianVerticalSettlementTest {
     private final SurfaceAnchor floor = SurfaceAnchor.at(0, 63, 0);
     private final BodyPosition airborne = new BodyPosition(0, 65, 0);
-    private PedestrianRouteGeometry geometry(Map<BlockPosition, Optional<NavigationCell>> edits, boolean upperFloor) {
+    private PedestrianRouteGeometry geometry(Map<BlockPosition, Optional<NavigationCell>> edits, boolean upperFloor) { return geometry(edits, upperFloor, Set.of()); }
+    private PedestrianRouteGeometry geometry(Map<BlockPosition, Optional<NavigationCell>> edits, boolean upperFloor, Set<SurfaceAnchor> furniture) {
         return new PedestrianRouteGeometry() {
             @Override public WorldBounds bounds() { return new WorldBounds(-16, -16, 32, 32); }
             @Override public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
@@ -20,6 +21,7 @@ class PedestrianVerticalSettlementTest {
                 return upperFloor ? List.of(supportAt(x,z), SurfaceAnchor.at(x,64,z)) : List.of(supportAt(x,z));
             }
             @Override public boolean blocked(SurfaceAnchor surface) { return false; }
+            @Override public boolean supportExcluded(SurfaceAnchor surface) { return furniture.contains(surface); }
             @Override public boolean clearStation(SurfaceAnchor surface) {
                 return knowsSupport(surface) && !NavigationBodyGeometry.contacts(collisions().orElseThrow(),
                         surface, UnitNavigationProfile.VILLAGER, .5, .5).isEmpty();
@@ -58,6 +60,19 @@ class PedestrianVerticalSettlementTest {
         var landed = PedestrianVerticalSettlement.spatialContact(inTheAir(1.2, 65.9, .5), geometry).orElseThrow();
         assertEquals(new NavigationContact(raised, 1.2, 65, .5), landed);
         assertEquals(landed, inTheAir(1.2, 65.9, .5).withColdContact(landed).contact());
+    }
+    @Test void bodyLeftOnABedStepsOffBesideItButNotThroughAWall() {
+        var mattress = Optional.of(new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, .5625, 1))), true));
+        var head = SurfaceAnchor.at(0, 64, 0); var foot = SurfaceAnchor.at(0, 64, 1); var edits = new HashMap<BlockPosition, Optional<NavigationCell>>();
+        edits.put(head.support(), mattress); edits.put(foot.support(), mattress);
+        for (int x = -1; x <= 0; x++) for (int z = -1; z <= 1; z++) for (int y = 64; y <= 66; y++) if (x < 0 || z < 0) edits.put(new BlockPosition(x, y, z), Optional.of(NavigationCell.SOLID));
+        var onTheBed = new ActorLocation(new BodyPosition(0, 64, 0), ActorCondition.HEALTHY, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER)
+                .withColdTransit(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5, 64.6875, .5));
+        var beside = PedestrianVerticalSettlement.spatialContact(onTheBed, geometry(edits, true, Set.of(head, foot))).orElseThrow();
+        assertEquals(new NavigationContact(SurfaceAnchor.at(1, 63, 0), 1.5, 64, .5), beside, "the only free side of the bed");
+        assertEquals(beside, onTheBed.withColdContact(beside).contact());
+        for (int z = -1; z <= 1; z++) for (int y = 64; y <= 66; y++) edits.put(new BlockPosition(1, y, z), Optional.of(NavigationCell.SOLID));
+        assertTrue(PedestrianVerticalSettlement.spatialContact(onTheBed, geometry(edits, true, Set.of(head, foot))).isEmpty(), "walled in on every side");
     }
     @Test void onlyASupersededPhysicalContactCanSettleToTheKnownFloorBelow() {
         var id = new ActorBodyId(new SubjectId("resident:settling"), 1);

@@ -63,8 +63,27 @@ public final class PedestrianVerticalSettlement {
     /** An actual unsupported pose comes down where its own footprint first meets a floor.
      * Water cannot become a floor and no fractional position is recentered. */
     public static Optional<NavigationContact> spatialContact(ActorLocation location, PedestrianRouteGeometry geometry) {
-        var at = location.point();
-        return geometry.collisions().flatMap(view -> landing(view, geometry, location.navigationProfile(), at.x(), at.y(), at.z()));
+        var at = location.point(); var profile = location.navigationProfile();
+        return geometry.collisions().flatMap(view -> {
+            var unknown = new java.util.concurrent.atomic.AtomicBoolean();
+            NavigationCollisionView observed = position -> { var cell = view.cell(position); if (cell.isEmpty()) unknown.set(true); return cell; };
+            var below = landing(observed, geometry, profile, at.x(), at.y(), at.z());
+            return below.isPresent() || unknown.get() ? below : steppedOff(view, geometry, profile, at.x(), at.y(), at.z());
+        });
+    }
+
+    /** Somebody left on furniture or under a low ceiling has no floor of their own to come down to. They step off onto the
+     * nearest free place beside them, at most a step up or down. A wall fills the neighbouring column, so none is crossed. */
+    private static Optional<NavigationContact> steppedOff(NavigationCollisionView view, PedestrianRouteGeometry geometry,
+                                                          UnitNavigationProfile profile, double x, double feetY, double z) {
+        var beside = new java.util.ArrayList<NavigationContact>(); int cx = (int) Math.floor(x), cz = (int) Math.floor(z);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (var support : geometry.surfacesAt(cx + dx, cz + dz))
+            if (geometry.bounds().contains(support.support()) && geometry.knowsSupport(support) && !geometry.supportExcluded(support) && geometry.clearStation(support))
+                beside.addAll(NavigationBodyGeometry.contacts(view, support, profile, .5, .5));
+        return beside.stream().filter(contact -> Math.abs(contact.feetY() - feetY) <= profile.stepUpBlocks())
+                .min(Comparator.<NavigationContact>comparingDouble(contact -> Math.hypot(contact.x() - x, contact.z() - z))
+                        .thenComparingDouble(contact -> Math.abs(contact.feetY() - feetY))
+                        .thenComparingInt(contact -> contact.support().x()).thenComparingInt(contact -> contact.support().z()));
     }
 
     /** The one rule for a body whose support is gone: keep its horizontal pose and take the highest known
