@@ -86,6 +86,18 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
                         * recipe.product().quantity() / recipe.ingredients().getFirst().quantity())
                 .max().stream().filter(heat -> heat > 0).findFirst().orElseThrow(() -> new IllegalArgumentException("material brings no declared heat " + kind));
     }
+    /** Sawing or splitting adds no heat: what a bench makes of one fuel without fire together burns no longer than that fuel. */
+    public ProductionCatalog conservingFuelHeat() {
+        var conserved = fuels.stream().map(fuel -> {
+            var raw = recipes.stream().filter(recipe -> !recipe.requiresCombustion() && recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                            && recipe.product().itemKind().equals(fuel.itemKind()) && recipe.ingredients().size() == 1)
+                    .flatMapToLong(recipe -> fuels.stream().filter(source -> recipe.ingredients().getFirst().acceptedItems().contains(source.itemKind()))
+                            .mapToLong(source -> Math.max(1, source.burnTicks() * recipe.ingredients().getFirst().quantity() / recipe.product().quantity())))
+                    .max();
+            return raw.isPresent() && raw.getAsLong() < fuel.burnTicks() ? new Fuel(fuel.itemKind(), raw.getAsLong()) : fuel;
+        }).toList();
+        return new ProductionCatalog(recipes, conserved, equipment, automaticPolicies, stockPolicies);
+    }
     public ProductionEquipment requireEquipment(ProductionEquipment.Id id) {
         return equipment.stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("unregistered production equipment " + id.value()));

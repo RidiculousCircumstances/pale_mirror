@@ -48,7 +48,8 @@ final class FrontierV3NativeProductionDefinitions {
         for (var fuel : catalog.fuels()) {
             var item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(fuel.itemKind())).orElseThrow();
             long nativeTicks = new ItemStack(item).getBurnTime(RecipeType.SMELTING);
-            if (nativeTicks != fuel.burnTicks()) throw new IllegalArgumentException("native burn duration differs from pinned fuel: " + fuel.itemKind());
+            // Rules may get less out of a fuel than the native furnace does, never more.
+            if (fuel.burnTicks() > nativeTicks) throw new IllegalArgumentException("pinned fuel outburns its native duration: " + fuel.itemKind());
         }
     }
     private FrontierV3NativeProductionDefinitions() { }

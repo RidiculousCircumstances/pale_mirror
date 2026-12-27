@@ -357,7 +357,7 @@ public final class FrontierRulesets {
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), extraction,
-                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(),
+                base.execution(), base.production().conservingFuelHeat(), base.fields(), base.tools(), base.worldLayout(),
                 // A town fells about two trees a day: some twenty sites near home then supply it for good.
                 base.forestry().withReplanting(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Replanting(240_000, 100)),
                 base.security(), base.ranged(), base.clinical(), base.genesis());

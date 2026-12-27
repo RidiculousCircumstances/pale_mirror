@@ -124,4 +124,17 @@ class CharcoalBurningTest {
         assertTrue(r14.labour().commonWork().isEmpty()); assertTrue(r15.labour().commonWork().isPresent());
         assertEquals(r15.labour(), FrontierRulesets.installed("frontier-v3-independent-scaling-r1-control-7-economy-r15").labour());
     }
+
+    @Test void sawnWoodBurnsNoLongerThanItsLog() {
+        var r14 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r14").production();
+        var r15 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15").production();
+        var planks = r15.fuels().stream().filter(fuel -> fuel.itemKind().endsWith("_planks")).toList();
+        assertTrue(planks.size() > 1);
+        for (var fuel : planks) {
+            assertEquals(75, fuel.burnTicks(), fuel.itemKind());
+            assertEquals(300, r14.requireFuel(fuel.itemKind()).burnTicks());
+        }
+        for (var fuel : r15.fuels()) if (!fuel.itemKind().endsWith("_planks")) assertEquals(r14.requireFuel(fuel.itemKind()), fuel);
+        assertEquals(r15, r15.conservingFuelHeat());
+    }
 }
