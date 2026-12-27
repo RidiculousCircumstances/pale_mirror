@@ -849,6 +849,47 @@ class ProductionStationOwnerTest {
         assertSame(cancelled, review(f, cancelled, stock, required + 1, true), "recovery cannot resurrect lost stock or restart cancelled work");
     }
 
+    @Test void loadedStationCreatesItsToolBeforeWaitingForTheStockReceipt() {
+        var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var state = f.station(); var stock = f.stock(); long tick = 0;
+        for (; tick < 10000; tick += 20) {
+            state = review(f, state, stock, tick, true);
+            var effect = state.pending().orElse(null);
+            if (effect == null) continue;
+            if (effect.use() instanceof StationStockUse.Manufacture) break;
+            stock = stock.apply(effect.cold().orElseThrow());
+        }
+        var use = (StationStockUse.Manufacture) state.pending().orElseThrow().use();
+        var input = stock.resources().accounts().get(use.expected().id()); var bindings = new ArrayList<PhysicalStackBinding>(); int slot = 0;
+        for (var lot : new TreeMap<>(input.lotQuantities()).entrySet()) bindings.add(new PhysicalStackBinding(new SubjectId("binding:make-" + slot), input.id(),
+                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), slot++)), 1,
+                stock.resources().lots().get(lot.getKey()).itemKind(), Map.of(lot.getKey(), lot.getValue()), Map.of()));
+        var hot = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(stock.owner(), stock.resources().rebind(input.id(), 1, bindings), stock.controllers());
+        var effect = new StationStockNative(use, new ResourceStockLayout.Container(stock.owner(), (ResourceCustody.Container) input.custody(), f.installed().custody()), bindings);
+        var prepared = hot.prepareNative(UUID.randomUUID(), effect, "a".repeat(64), hot.nativeEffects().admitted());
+        var publisher = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+        var observed = new ResourceStockNativeChange.Observed(prepared, new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_NATIVE_OUTCOME, prepared.operation().sequence()),
+                ResourceStockChange.Outcome.APPLIED, UUID.randomUUID(), prepared.fingerprint());
+        var closed = new ResourceStockNativeChange.Closed(observed, new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_NATIVE_CLOSED, prepared.operation().sequence()));
+        hot = hot.apply(prepared).apply(observed).apply(closed);
+        state = new ProductionStationOwnerState(state.owner(), HOME, state.station(), state.revision(), state.machine(), state.worker(),
+                Optional.of(new ProductionStationOwnerState.Effect(prepared.intentId(), use, Optional.empty(), Optional.of(effect), false)), state.nextReviewTick());
+        var finished = decide(f, state, hot, tick); state = finished.change().orElseThrow().apply(state);
+        assertEquals(Set.of(ProductionStationReview.Reason.OUTPUT_CREATION), finished.gate().reasons(), "the finished batch asks for its tool, not for the stock");
+        assertFalse(state.adopted(prepared.intentId(), use), "stock keeps its receipt until the tool exists");
+        assertEquals(Set.of(ProductionStationReview.Reason.OUTPUT_CREATION), decide(f, state, hot, tick + 1).gate().reasons(), "a repeated review cannot fall into the mutual wait");
+        var birth = state.machine().outputAdmission().orElseThrow();
+        state = new ProductionStationOwnerState.Changed(state.revision(), state.machine().acknowledgeOutput(new ExactEquipmentOwnerRecord.Initialized(
+                birth.request().authority().world(), birth.request(), birth.request().initial(WORLD))), state.worker(), state.pending(), state.nextReviewTick()).apply(state);
+        assertTrue(state.adopted(prepared.intentId(), use));
+        assertEquals(Set.of(ProductionStationReview.Reason.EFFECT_RELEASE), decide(f, state, hot, tick + 2).gate().reasons());
+        hot = hot.apply(new ResourceStockNativeChange.Acknowledged(closed, new OwnerOperationId(publisher,
+                OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED, prepared.operation().sequence())));
+        assertTrue(review(f, state, hot, tick + 3, false).pending().isEmpty(), "the forge is free for its next order");
+    }
+    private static ProductionStationReview.Decision decide(Fixture f, ProductionStationOwnerState state, ResourceStockState stock, long tick) {
+        return ProductionStationReview.decide(state, stock, Optional.empty(), f.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.empty());
+    }
+
     @Test void individualManufactureRetainsOneBirthAcrossRecoveryWithoutInventingAFungibleToolOrSpendingMaterialsTwice() {
         var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var state = f.station(); var stock = f.stock();
         for (long tick = 0; tick < 10000; tick += 20) {

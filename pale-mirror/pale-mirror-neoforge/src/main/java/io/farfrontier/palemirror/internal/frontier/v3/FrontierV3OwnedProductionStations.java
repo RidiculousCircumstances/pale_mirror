@@ -139,7 +139,7 @@ final class FrontierV3OwnedProductionStations {
         var operation = state.machine().operation().orElse(null);
         if (operation == null && state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode()
                 == ProductionRecipe.ProcessingMode.AUTOMATIC).isEmpty()) return;
-        if (operation != null && operation.transformed() && state.pending().isEmpty()
+        if (operation != null && operation.transformed() && (state.pending().isEmpty() || ProductionStationReview.awaitsOutput(state.machine()))
                 && bootstrap.ruleset().production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Individual) return;
         entry.reviewCurrent(level, state, stock);
     }

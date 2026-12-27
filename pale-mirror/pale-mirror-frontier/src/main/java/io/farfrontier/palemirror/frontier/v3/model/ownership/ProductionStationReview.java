@@ -288,6 +288,8 @@ public final class ProductionStationReview {
             ProductionCatalog recipes, WorkCatalog work, long tick, Optional<ExactEquipmentState> target, Optional<Attendance> attendance) {
         var effect = state.pending().orElseThrow();
         if (effect.hot().isPresent() && effect.adopted()) {
+            // The stock owner releases a manufacture only after its tool exists.
+            if (awaitsOutput(state.machine())) return waiting(state, Reason.OUTPUT_CREATION);
             var response = new OwnerNativeEffectDependency(stock.owner(), effect.intent(), effect.hot().orElseThrow(), OwnerNativeEffectDependency.Phase.RELEASED);
             var blockers = EnumSet.noneOf(Reason.class);
             if (!ResourceStockNativeResponses.ready(response, stock)) blockers.add(Reason.EFFECT_RELEASE);
@@ -323,7 +325,11 @@ public final class ProductionStationReview {
         else if (effect.use() instanceof StationStockUse.Fuel) machine = new ProductionStations.Machine(machine.stationId(), machine.combustion(), machine.operation(),
                 Math.incrementExact(machine.revision()), Optional.empty(), Optional.empty(), machine.outputAuthority(), machine.outputAdmission());
         return changed(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), effect.hot().isPresent() ? Optional.of(effect.acknowledged()) : Optional.empty(), tick),
-                effect.hot().isPresent() ? Reason.EFFECT_RELEASE : Reason.REVIEW_NOW);
+                effect.hot().isEmpty() ? Reason.REVIEW_NOW : awaitsOutput(machine) ? Reason.OUTPUT_CREATION : Reason.EFFECT_RELEASE);
+    }
+    /** A finished individual product whose own owner has not been created yet. */
+    public static boolean awaitsOutput(ProductionStations.Machine machine) {
+        return machine.outputAdmission().filter(output -> !output.acknowledged()).isPresent();
     }
     private static ProductionStations.Machine ignite(ProductionStationOwnerState state, ProductionStations.Machine machine,
             StationStockUse.Fuel fuel, ProductionCatalog recipes, WorkCatalog work, Optional<Attendance> attendance, long tick) {
