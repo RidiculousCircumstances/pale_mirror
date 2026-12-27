@@ -3372,8 +3372,34 @@ class OwnedProductionDemandTest {
             var again = SettlementProductionPlanning.choose(rules, economy, stock, held.stores(), List.of(), List.of(worker), household,
                     List.of(oven.prepared(order).apply(oven)), List.of(), demand, 0);
             kept.put(planksStored, again.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent());
+            // A courier who only promised to fetch grain for this order does not hold the hearth.
+            var promised = SettlementProductionPlanning.choose(rules, economy, stock, held.stores(), List.of(), List.of(worker), household,
+                    List.of(oven.prepared(order).apply(oven)), List.of(fetching(worker.id(), oven, order, stock, held.stores().getFirst().id(), "minecraft:wheat", 3)), demand, 0);
+            assertEquals(planksStored > 0, promised.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent());
         }
         assertEquals(Map.of(0, false, 12, true), kept);
+    }
+    private static LogisticsJob fetching(SubjectId person, ProductionStationOwnerState station, StationSupplyOrder order, ResourceStockState stock,
+            SubjectId store, String item, int count) {
+        var courier = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.LOGISTICS, HOME);
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person),
+                new OwnerOperationId(courier, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:fetching"),
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var lot = stock.resources().lots().values().stream().filter(value -> value.itemKind().equals(item)).findFirst().orElseThrow().id();
+        var source = stock.resources().accounts().values().stream().filter(value -> value.lotQuantities().containsKey(lot)).findFirst().orElseThrow();
+        var pocket = new ResourceCustody.Actor(person); var account = new SubjectId("custody:fetching"); var lots = Map.of(lot, count);
+        var port = station.station().custody(ActorContainerItemOrder.StationPort.INPUT); var id = acquire.successor().activityOwnerId();
+        var take = new ActorContainerItemOrder(id, person, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(source.id(), source.custody(), account, pocket, Optional.empty(), item, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(store), FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        var place = new ActorContainerItemOrder(id, person, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(account, pocket, ContainerResourceAccounts.id(port), port, Optional.empty(), item, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station.station(), ActorContainerItemOrder.StationPort.INPUT),
+                FLOOR, new ActorItemSlot.Pocket(0), 2, 1);
+        return new LogisticsJob(acquire, station.owner(), new SubjectId("delivery:fetching"), new LogisticsJob.Materials(new CargoTrip(take, place)),
+                LogisticsJob.Phase.TO_SOURCE, FLOOR, Optional.empty(), 1, Optional.of(new EconomicResourceUse(order.output(), station.owner(), port, item)));
     }
 
     /** With several broken hoes each forecast named another one, and the smith repaired none. */

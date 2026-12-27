@@ -114,7 +114,7 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
             var operation = byId.get(allocation.step());
             if (operation == null || !allocation.matches(operation) || !managedItems.containsAll(allocation.materials().keySet())
                     || !managedItems.containsAll(allocation.fuel().keySet()))
-                throw new IllegalArgumentException("economic allocation has no matching managed step");
+                throw new IllegalArgumentException("economic allocation has no matching managed step: " + allocation + " for " + operation);
         }
         if (allocations.size() > 8192) throw new IllegalArgumentException("too many economic allocation groups");
     }

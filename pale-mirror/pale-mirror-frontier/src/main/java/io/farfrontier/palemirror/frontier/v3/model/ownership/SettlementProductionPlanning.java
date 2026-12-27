@@ -213,7 +213,10 @@ public final class SettlementProductionPlanning {
             if (!leftover.isEmpty()) allocation.topUpOnly(step.id(), leftover);
             var supplied = allocation.prepare(step, recipe, limit,
                     couriers, perBatch, backed, trace);
-            if (supplied.isEmpty() && !leftover.isEmpty()) { barred.add(step.id()); continue; }
+            if (supplied.isEmpty() && !leftover.isEmpty()) {
+                barred.add(step.id()); allocation.withdraw(step.id());
+                continue;
+            }
             if (supplied.isEmpty()) {
                 boolean repairCapacity = order.maintenance().isPresent() && restorations.contains(recipe.product().itemKind());
                 if (limit > 0 && allocation.stageInputs(step, recipe, limit, couriers, perBatch, backed, repairCapacity, forecastFuel)) {

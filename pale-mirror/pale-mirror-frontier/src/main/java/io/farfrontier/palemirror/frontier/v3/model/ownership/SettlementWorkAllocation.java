@@ -61,6 +61,12 @@ final class SettlementWorkAllocation {
     void topUpOnly(SubjectId step, Set<String> kinds) { occupied.put(step, Set.copyOf(kinds)); }
     List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
     boolean hasPickup(SubjectId step) { return pickups.contains(step); }
+    /** An order that leaves the plan takes its promised pickups along: a courier who has not taken the goods yet lets them lie.
+     * What was set aside for it stays out of this one plan. */
+    void withdraw(SubjectId step) {
+        groups.removeIf(group -> group.step().equals(step));
+        pickups.remove(step); fuelPickups.remove(step); resized.remove(step);
+    }
 
     SettlementProductionPlan.Step resized(SettlementProductionPlan.Step step) {
         return resized.getOrDefault(step.id(), step);
