@@ -110,6 +110,14 @@ final class FrontierV3ResidentStaffing {
                     return;
                 }
             }
+            var household = bindings.activities().get(home.id()).state().orElse(null);
+            var logistics = bindings.logistics().get(home.id()).state().orElse(null);
+            if (household == null || logistics == null || plan.preparation.overtaken(decision, new Working(household, cultivationState(home.id()),
+                    forestryState(home.id()), extractionState(home.id()), logistics))) {
+                nextReview.remove(home.id());
+                ready.run();
+                return;
+            }
             var scope = FrontierV3ActivityTrace.scope(level, home.id());
             if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {
                 var preparation = plan.preparation; var field = preparation.agriculturalWork().orElse(null);
@@ -249,14 +257,20 @@ final class FrontierV3ResidentStaffing {
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
                 cultivationState(home.id()),
-                Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
-                Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
+                forestryState(home.id()),
+                extractionState(home.id()),
                 logisticsState, remainingNeeds, trade.state().orElseThrow(), trade.opportunity,
                         bindings.transports().get(home.id()).state().orElseThrow(), proposedCrew,
                         level.getGameTime()), readiness));
     }
     private Optional<CultivationOwnerState> cultivationState(SubjectId home) {
         return Optional.ofNullable(bindings.cultivations().get(home)).flatMap(FrontierV3SecurityOwners.CultivationHandle::state);
+    }
+    private Optional<ForestryOwnerState> forestryState(SubjectId home) {
+        return Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state);
+    }
+    private Optional<ExtractionOwnerState> extractionState(SubjectId home) {
+        return Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state);
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision, Readiness readiness) {
         var response = FrontierV3RetainedOwnerAsk.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,

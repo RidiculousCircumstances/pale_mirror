@@ -336,7 +336,8 @@ final class SettlementRun {
                         turns.add(queue.dispatch());
                         var event = decision.orElseThrow();
                         council.staffing = false;
-                        if (!event.current(owners.economy())) {
+                        if (!event.current(owners.economy()) || plan.overtaken(event, new SettlementStaffingReview.Working(opening.population.view(),
+                                Optional.of(council.fields.state()), Optional.of(council.forest.state()), Optional.of(council.mines.state()), opening.logistics))) {
                             council.staff.run();
                             return;
                         }

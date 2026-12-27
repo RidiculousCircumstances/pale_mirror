@@ -28,6 +28,27 @@ public final class SettlementStaffingReview {
     public record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
             List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState>
                 extraction, LogisticsOwnerState logistics, List<CargoDeliveryNeed> deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
+    /** People whose work was already known to the review may still be moved on purpose. */
+    static boolean callsOff(List<SettlementStaffingPort.Demand> demands, SettlementEconomyEvent.Staffed decision,
+            java.util.function.Function<ResidentWorkKind, Set<SubjectId>> working) {
+        return demands.stream().anyMatch(demand -> working.apply(demand.kind()).stream().anyMatch(id -> !demand.retainedWorkers().contains(id)
+                && decision.previous().permits(demand.kind(), id) && !decision.permissions().permits(demand.kind(), id)));
+    }
+    /** Who holds a job of each trade at the moment of publication. */
+    public record Working(SettlementActivityState household, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry,
+            Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics) {
+        Set<SubjectId> at(ResidentWorkKind kind) {
+            return switch (kind) {
+                case AGRICULTURE -> cultivation.map(value -> value.jobs().keySet()).orElse(Set.of());
+                case FORESTRY -> forestry.map(value -> value.jobs().keySet()).orElse(Set.of());
+                case EXTRACTION -> extraction.map(value -> value.jobs().keySet()).orElse(Set.of());
+                case LOGISTICS -> logistics.jobs().keySet();
+                case PRODUCTION -> household.people().entrySet().stream().filter(entry -> entry.getValue().production().isPresent())
+                        .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+                default -> Set.of();
+            };
+        }
+    }
     public static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;
@@ -41,6 +62,11 @@ public final class SettlementStaffingReview {
         public List<SettlementStaffingPort.Demand> demands() { return List.copyOf(demands); }
         public Optional<CultivationWorkload.Staffing> agriculturalWork() { return Optional.ofNullable(agriculturalWork); }
         public Optional<CultivationWorkload.ExecutionScope> agriculturalScope() { return Optional.ofNullable(agriculturalScope); }
+        /** Somebody took up the work while this review was still being prepared. Its answer would call that person off
+         * at once, tool in hand, so the review has to read the town again. */
+        public boolean overtaken(SettlementEconomyEvent.Staffed decision, Working now) {
+            return input.geometry().bootstrap().ruleset().labour().commonWork().isPresent() && callsOff(demands, decision, now::at);
+        }
         public Optional<SettlementEconomyEvent.Staffed> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.economy().owner().subject();
             var pending = input.economy().pending().map(offer -> offer.residentAuthority().subject());

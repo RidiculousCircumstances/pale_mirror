@@ -71,6 +71,18 @@ class SettlementWorkChoiceTest {
         assertEquals(Set.of(), next.workers(ResidentWorkKind.LOGISTICS));
     }
 
+    @Test void aReviewThatWouldCallOffSomeoneWhoJustStartedIsReadAgain() {
+        var first = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 0).id(); var second = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 1).id();
+        var before = new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(first)));
+        var other = new SettlementEconomyEvent.Staffed(before, 0, 0, new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(second))), 0);
+        java.util.function.Function<ResidentWorkKind, Set<SubjectId>> started = kind -> kind == ResidentWorkKind.AGRICULTURE ? Set.of(first) : Set.of();
+        assertTrue(SettlementStaffingReview.callsOff(List.of(farm(1, Set.of(), Set.of()), haul(1)), other, started));
+        assertFalse(SettlementStaffingReview.callsOff(List.of(farm(1, Set.of(), Set.of()), haul(1)), other, kind -> Set.of()), "nobody started");
+        assertFalse(SettlementStaffingReview.callsOff(List.of(farm(1, Set.of(first), Set.of(first)), haul(1)), other, started), "the review knew the job and moved its owner");
+        var same = new SettlementEconomyEvent.Staffed(before, 0, 0, before, 0);
+        assertFalse(SettlementStaffingReview.callsOff(List.of(farm(1, Set.of(), Set.of())), same, started));
+    }
+
     @Test void someoneOnTheWayLeavesOnlyForUrgentWork() {
         var person = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 0);
         var walking = farm(1, Set.of(person.id()), Set.of(person.id()));
