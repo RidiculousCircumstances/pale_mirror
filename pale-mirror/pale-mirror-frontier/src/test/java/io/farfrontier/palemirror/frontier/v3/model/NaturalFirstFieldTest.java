@@ -101,7 +101,9 @@ class NaturalFirstFieldTest {
         return world(climate,false);
     }
     private static FrontierWorldState world(SurfaceClimate climate,boolean foliage) {
-        var rules=FrontierRulesets.installed("frontier-v3-natural-world-r39");
+        return world(climate,foliage,FrontierRulesets.installed("frontier-v3-natural-world-r39"));
+    }
+    private static FrontierWorldState world(SurfaceClimate climate,boolean foliage,FrontierRuleset rules) {
         var world=new WorldId("frontier:first-field");
         var areas=NaturalPreparationAreas.compile(rules.worldLayout().bounds(),rules.worldLayout().settlements(),
                 rules.genesis().hiveAnchors(),rules.genesis().natural().orElseThrow());
@@ -122,6 +124,40 @@ class NaturalFirstFieldTest {
         var survey=new WorldTerrainSurvey(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,world,140,"a".repeat(64),
                 new SurveyedTerrain(-64,320,palette,List.of(climate),tiles));
         return FrontierWorldState.initial(FrontierBootstrapper.create(world,140,rules,TerrainSurfacePlan.surveyed(survey)));
+    }
+    private static FrontierWorldState orderedTowns() {
+        return world(new SurfaceClimate("test:plain", 700, 700, true, false), false,
+                FrontierRulesets.installed("frontier-v3-natural-solo-30-r15"));
+    }
+    private static io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory territory(Settlement home) {
+        return io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory.of(home, 8);
+    }
+    @Test void theTownIsItsBuildingsWithAMarginAndLeavesTheFarmOut() {
+        var home = orderedTowns().bootstrap().settlements().getFirst(); var town = territory(home);
+        for (var building : home.structures()) if (building.kind() != StructureKind.FARM) {
+            var box = building.placement().volume(building.definition().parcel());
+            assertTrue(town.contains(box.min().x() - 8, box.min().z() - 8) && town.contains(box.max().x() + 7, box.max().z() + 7), building.id().value());
+        }
+        assertTrue(home.structures().stream().filter(building -> building.kind() != StructureKind.FARM)
+                .anyMatch(building -> building.placement().volume(building.definition().parcel()).min().x() - 8 == town.minX()));
+    }
+    @Test void fieldsAreOpenedOutsideTheTown() {
+        var state = orderedTowns(); var home = state.bootstrap().settlements().getFirst(); var town = territory(home);
+        var input = new FieldDevelopmentLand.Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state));
+        var survey = FieldDevelopmentLand.survey(input, home.id(), List.of(), 64);
+        assertEquals(64, survey.cells().size(), survey.searchObservation().checks().toString());
+        assertTrue(survey.cells().stream().noneMatch(cell -> town.contains(cell.support().x(), cell.support().z())));
+        assertFalse(survey.searchObservation().checks().containsKey("TOWN_GROUND_OPENED"));
+    }
+    @Test void aTownWithoutLandOutsideStillGrowsItsBread() {
+        var state = orderedTowns(); var home = state.bootstrap().settlements().getFirst(); var town = territory(home);
+        var id = new SubjectId("test:inner-cropland");
+        var area = new SiteUseState.Area(id, SiteUseState.Kind.CULTIVATION, new BlockVolume(new BlockPosition(town.minX(), 55, town.minZ()),
+                new BlockPosition(town.maxX(), 100, town.maxZ())), Set.of(home.id()));
+        var input = new FieldDevelopmentLand.Input(state, state.resourceSites(), new SiteUseState(0, Map.of(id, area), Map.of()), LandUseExclusions.columns(state));
+        var survey = FieldDevelopmentLand.survey(input, home.id(), List.of(), 64);
+        assertFalse(survey.cells().isEmpty(), survey.searchObservation().checks().toString());
+        assertTrue(survey.searchObservation().checks().containsKey("TOWN_GROUND_OPENED"));
     }
     @Test void firstFieldCanReachSurveyedSoilPastANearbyProtectedParcel() {
         var state = world(new SurfaceClimate("test:plain", 700, 700, true, false));

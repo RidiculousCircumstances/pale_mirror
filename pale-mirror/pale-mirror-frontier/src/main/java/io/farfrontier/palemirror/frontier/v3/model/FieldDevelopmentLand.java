@@ -353,6 +353,8 @@ public final class FieldDevelopmentLand {
         private final List<SurfaceAnchor> worked;
         private final Set<SurfaceAnchor> suitable = new LinkedHashSet<>();
         private boolean plotted;
+        /** Husbandry stays outside the towns. Their ground is opened only when nothing else can be reached. */
+        private List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> towns;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
@@ -365,10 +367,12 @@ public final class FieldDevelopmentLand {
             var work = state.bootstrap().ruleset().labour().commonWork();
             plots = search.extended() && !redirect ? work.map(value -> value.plots()) : Optional.empty();
             share = work.map(value -> value.fieldShare()).orElse(1);
+            towns = search.extended() ? work.stream().flatMap(value -> state.bootstrap().settlements().stream()
+                    .map(town -> io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory.of(town, value.townMargin()))).toList() : List.of();
             worked = plots.isEmpty() ? List.of() : state.resourceSites().siteIdsIn(home).stream().sorted()
                     .flatMap(id -> state.resourceSites().cycle(id).layout().cells().stream()).map(ResourceFieldLayout.Cell::workstation).toList();
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();
-            radius=search.radius();searchBudget=Math.min(65536,Math.multiplyExact(rules.maximumCells(),4));
+            radius=search.radius();searchBudget=Math.min(65536,Math.multiplyExact(rules.maximumCells(),towns.isEmpty()?4:16));
             x=search.origin().x()-radius;z=search.origin().z()-radius;
             observedCandidates = new TreeSet<>(Comparator.comparingLong(search.origin()::manhattanDistance)
                     .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y));
@@ -391,6 +395,7 @@ public final class FieldDevelopmentLand {
                         plotted = false; checks.put("UNREACHABLE_PLOTS", 1L);
                         flood = null; observedCandidates.clear();
                         suitable.stream().sorted(observedCandidates.comparator()).filter(this::workable).limit(limit).forEach(observedCandidates::add);
+                        if (observedCandidates.isEmpty() && openTowns()) continue;
                         if (observedCandidates.isEmpty()) { completed = List.of(); return Optional.of(completed); }
                         beginFlood();
                         continue;
@@ -399,6 +404,7 @@ public final class FieldDevelopmentLand {
                         beginParcelSurvey();
                         return Optional.empty();
                     }
+                    if (finished.selected().isEmpty() && openTowns()) continue;
                     completed=finished.selected().stream().map(accepted::get).toList();
                     return Optional.of(completed);
                 }
@@ -406,6 +412,7 @@ public final class FieldDevelopmentLand {
                 if (surveyingParcels) {
                     if (!surfaces.hasNext() && !hasParcelColumn()) {
                         choosePlots();
+                        if (observedCandidates.isEmpty() && openTowns()) continue;
                         if (observedCandidates.isEmpty()) { completed=List.of(); return Optional.of(completed); }
                         surveyingParcels = false;
                         beginFlood();
@@ -476,6 +483,16 @@ public final class FieldDevelopmentLand {
             checks.merge("WORK_CONTACT_UNKNOWN_OR_BLOCKED", 1L, Long::sum);
             return false;
         }
+        /** Bread comes before order: with no land outside, or none that can be walked to, the town gives up its own.
+         * A walk that merely ran out of budget proves neither and gets its redirected review first. */
+        private boolean openTowns() {
+            if (towns.isEmpty() || !redirect && walkLimitReached && checks.getOrDefault("WALK_TARGETS", 0L) > 1) return false;
+            towns = List.of(); checks.put("TOWN_GROUND_OPENED", 1L);
+            accepted.clear(); observedCandidates.clear(); suitable.clear();
+            flood = null; plotted = false;
+            beginParcelSurvey();
+            return true;
+        }
         private void beginParcelSurvey() {
             flood = null;
             surveyingParcels = true;
@@ -533,6 +550,10 @@ public final class FieldDevelopmentLand {
         private Optional<FieldDevelopmentCell> candidateInParcel(SurfaceAnchor surface) {
             if (!search.permits(surface.support().offset(0, 1, 0))) {
                 checks.merge("OUTSIDE_AVAILABLE_PARCEL", 1L, Long::sum);
+                return Optional.empty();
+            }
+            if (towns.stream().anyMatch(town -> town.contains(surface.x(), surface.z()))) {
+                checks.merge("TOWN_GROUND", 1L, Long::sum);
                 return Optional.empty();
             }
             if (state.yield(crop, surface.support().offset(0, 1, 0)) <= 0) {
