@@ -547,7 +547,9 @@ final class FrontierV3ResidentEconomy {
         final Map<SubjectId, CompletableFuture<PersistentSettlementActivity.Receipt>> reviews = new LinkedHashMap<>();
         final Map<SubjectId, ResidentSeatProgress> seatReviews = new HashMap<>();
         final Map<SubjectId, FrontierV3SeatAttempt> seatAttempts = new HashMap<>();
-        final Set<io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace> beds;
+        final Set<io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace> restingPlaces;
+        /** Since when a person has had nothing to do. */
+        final Map<SubjectId, Long> vacantSince = new HashMap<>();
         final Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace> ownBeds;
         CompletableFuture<Optional<List<MaterialSourceSelection.Slice>>> transfer;
         ResourceStockChange.Borrow transferAccess;
@@ -575,7 +577,7 @@ final class FrontierV3ResidentEconomy {
             equipmentTransactions = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, FrontierV3ResidentEconomy.this::facts);
             var places = bootstrap.ruleset().residentLife().rest().isEmpty() ? List.<io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace>of()
                     : io.farfrontier.palemirror.frontier.v3.model.seating.BedPlaces.of(bootstrap, home.owner.subject());
-            beds = Set.copyOf(places); ownBeds = io.farfrontier.palemirror.frontier.v3.model.seating.BedPlaces.assigned(places,
+            restingPlaces = LeisurePlaces.resting(bootstrap, home.owner.subject()); ownBeds = io.farfrontier.palemirror.frontier.v3.model.seating.BedPlaces.assigned(places,
                     residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.owner.subject())).map(person -> person.declaration().id()).toList());
             machines = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).toList();
             machines.forEach(machine -> machine.onLifecycleChange(home.owner, () -> {
@@ -927,12 +929,12 @@ final class FrontierV3ResidentEconomy {
                     var planner = plans.get(actor);
                     if (planner != null) planner.clearDining();
                 }
-                if (person.meal().isPresent() || person.production().isPresent() || person.sleep().isPresent()) clearProductionPreparation(actor);
+                if (person.meal().isPresent() || person.production().isPresent() || person.rest().isPresent()) clearProductionPreparation(actor);
                 var authority = residents.get(actor).authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
                 if (authority == null) { schedule(actor, tick); return; }
                 int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick);
-                SettlementSleepReview.nextReview(actor, person, shift(actor), bootstrap.ruleset().residentLife(), tick).ifPresent(at -> schedule(actor, at));
-                schedule(actor, person.meal().isPresent() || person.production().isPresent() || person.sleep().isPresent()
+                SettlementRestReview.nextReview(actor, person, shift(actor), bootstrap.ruleset().residentLife(), tick).ifPresent(at -> schedule(actor, at));
+                schedule(actor, person.meal().isPresent() || person.production().isPresent() || person.rest().isPresent()
                         || economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) || person.nutrition().accrueThrough(tick, bootstrap.ruleset().residentLife(), metabolism).wantsFood(bootstrap.ruleset().residentLife())
                         ? tick : person.nutrition().nextThresholdTick(bootstrap.ruleset().residentLife(), metabolism));
             }); previous = state;
@@ -995,7 +997,7 @@ final class FrontierV3ResidentEconomy {
             if (activity.meal().isPresent() || activity.production().isPresent() || !authority.alive()
                     || authority.current().isPresent() || authority.pending().isPresent() || !authority.continuations().isEmpty())
                 clearProductionPreparation(actor);
-            if (!arrivalOnly && (activity.meal().isPresent() || activity.production().isPresent() || activity.sleep().isPresent()))
+            if (!arrivalOnly && (activity.meal().isPresent() || activity.production().isPresent() || activity.rest().isPresent()))
                 navigation(person).advance(level, environment);
             var hot = actuation(level, facts);
             var arrival = Optional.<ActorStationArrival>empty();
@@ -1007,7 +1009,7 @@ final class FrontierV3ResidentEconomy {
             var coldActor = Optional.<ResourceStockColdChange.Actor>empty();
             if (activity.meal().isPresent() && hot.isEmpty() && body.travel().isEmpty())
                 coldActor = FrontierV3BodyVacancy.read(level, body).map(vacancy -> new ResourceStockColdChange.Actor(body, vacancy));
-            if (activity.sleep().isPresent()) { reviewSleep(level, environment, actor, state, activity, authority, body, hot, false); return; }
+            if (activity.rest().isPresent()) { reviewRest(level, environment, actor, state, activity, authority, body, hot, false); return; }
             if (activity.production().isPresent()) { reviewProduction(level, environment, actor, activity, authority, body, facts, hot); return; }
             // The activity family owns permission to leave its mission for a
             // home-store meal. A missing publication does not release its grant.
@@ -1047,9 +1049,9 @@ final class FrontierV3ResidentEconomy {
             }
             var step = Optional.<ActorItemTransferStep>empty(); boolean unavailable = false;
             if (offer.isEmpty() && activity.meal().isEmpty() && activity.fatigue().isPresent()) {
-                boolean foodFirst = OrdinaryWorkReadiness.mealBeforeSleep(bootstrap.ruleset(), state, authority.profile().orElseThrow(), stock.state().orElseThrow().resources(),
+                boolean foodFirst = OrdinaryWorkReadiness.mealBeforeRest(bootstrap.ruleset(), state, authority.profile().orElseThrow(), stock.state().orElseThrow().resources(),
                         stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
-                if (reviewSleep(level, environment, actor, state, activity, authority, body, hot, foodFirst)) return;
+                if (reviewRest(level, environment, actor, state, activity, authority, body, hot, foodFirst)) return;
             }
             // Only an executable/admitted meal outranks ordinary work. A stock
             // count or an unfinished food search is not an eating activity.
@@ -1269,7 +1271,7 @@ final class FrontierV3ResidentEconomy {
             awaitReview(actor, state, reviewing);
         }
         private static Optional<io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse> seat(SettlementActivityState.Person person) {
-            return person.meal().flatMap(SettlementActivityState.Meal::seat).or(() -> person.sleep().flatMap(HouseholdSleep::bed));
+            return person.meal().flatMap(SettlementActivityState.Meal::seat).or(() -> person.rest().flatMap(HouseholdRest::seat));
         }
         private Optional<GuardRecruitmentState> security() {
             return Optional.ofNullable(bindings.homes().get(home.owner.subject())).flatMap(value -> value.view()).map(value -> value.state());
@@ -1277,36 +1279,53 @@ final class FrontierV3ResidentEconomy {
         private Optional<io.farfrontier.palemirror.frontier.v3.model.security.GuardShift> shift(SubjectId actor) {
             return security().flatMap(value -> io.farfrontier.palemirror.frontier.v3.model.security.GuardRelief.shift(value, actor));
         }
-        /** Going to bed, lying in it and getting up. Returns whether the household was asked to change anything. */
-        private boolean reviewSleep(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor, SettlementActivityState state, SettlementActivityState.Person activity,
+        /** Going to bed or taking time off, staying there and getting up. Returns whether the household was asked to change anything. */
+        private boolean reviewRest(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor, SettlementActivityState state, SettlementActivityState.Person activity,
                 ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorActuationId> hot, boolean mealFirst) {
-            var life = bootstrap.ruleset().residentLife(); long tick = level.getGameTime(); var sleep = activity.sleep().orElse(null);
+            var life = bootstrap.ruleset().residentLife(); long tick = level.getGameTime(); var sleep = activity.rest().orElse(null);
             var security = security().orElse(null); var shift = shift(actor);
             // A guard's hours are unknown until the security owner has recovered.
             if (security == null && bindings.homes().containsKey(home.owner.subject())) { schedule(actor, tick + 20); return false; }
             boolean called = mealFirst || security != null && io.farfrontier.palemirror.frontier.v3.model.security.GuardRelief.needs(security, state, actor, life, bootstrap.ruleset().security(), tick);
             var resident = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof net.minecraft.world.entity.Mob mob ? mob : null;
             var vacancy = hot.isEmpty() && body.travel().isEmpty() ? FrontierV3BodyVacancy.read(level, body) : Optional.<ActorBodyTravel.Vacancy>empty();
-            var place = sleep == null ? Optional.ofNullable(ownBeds.get(actor)) : sleep.bed().map(io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse::place);
+            var place = sleep == null ? Optional.ofNullable(ownBeds.get(actor)) : sleep.seat().map(io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse::place);
             var movement = navigation.get(actor);
-            boolean refused = sleep != null && sleep.bed().isPresent() && sleep.bedSettled() && movement != null && movement.movementFailure(environment.geometry()).isPresent()
-                    || (sleep == null || sleep.bedSettled()) && place.filter(value -> io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.furnitureKnowledge(environment.geometry(), value)
+            boolean tired = SettlementRestReview.tired(actor, activity, shift, life, tick), idle = false; var leisure = Optional.<LeisurePlaces.Choice>empty();
+            if (authority.current().filter(value -> value.execution().activityKind() != ActorActivityKind.PRESENCE).isPresent() || !authority.continuations().isEmpty()) vacantSince.remove(actor);
+            else {
+                long free = vacantSince.computeIfAbsent(actor, ignored -> tick), due = free + life.rest().orElseThrow().leisure().idleTicks(); idle = tick >= due;
+                if (sleep == null && !idle && !called && SettlementRestReview.wantsLeisure(actor, activity, shift, life, true, tick)) schedule(actor, due);
+            }
+            if (sleep == null && !called && !tired && SettlementRestReview.wantsLeisure(actor, activity, shift, life, idle, tick)) {
+                var unusable = LeisurePlaces.seats(bootstrap, home.owner.subject()).stream().filter(value -> FrontierV3SeatProvider.find(value.kind())
+                        .flatMap(provider -> provider.available(level, value, resident)).filter(Boolean.FALSE::equals).isPresent()).map(value -> value.id()).collect(java.util.stream.Collectors.toSet());
+                leisure = Optional.of(LeisurePlaces.choose(environment.geometry(), state, actor, body.body().location().supportingSurface(), unusable, tick));
+            }
+            boolean refused = sleep != null && (sleep.seat().isPresent() || !sleep.settled()) && sleep.seatSettled() && movement != null && movement.movementFailure(environment.geometry()).isPresent()
+                    || (sleep == null || sleep.seatSettled()) && place.filter(value -> io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.furnitureKnowledge(environment.geometry(), value)
                             == io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.FurnitureKnowledge.MISSING
                         || FrontierV3SeatProvider.find(value.kind()).flatMap(provider -> provider.available(level, value, resident)).filter(Boolean.FALSE::equals).isPresent()).isPresent();
-            var progress = sleep == null || sleep.bed().isEmpty() ? Optional.<ResidentSeatProgress>empty() : FrontierV3SeatAttempt.progress(level, bootstrap.worldId(), resident,
-                    residents.get(actor)::actuationFacts, authority, body, vacancy, sleep.bed().orElseThrow(), SettlementSleepReview.bedAction(sleep, authority, vacancy.isPresent()), seatAttempts);
-            var input = new SettlementSleepReview.Input(state.revision(), activity, new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), place, refused, progress, called, shift, tick);
-            if (SettlementSleepReview.review(state, input, life, beds).isEmpty()) {
+            var progress = sleep == null || sleep.seat().isEmpty() ? Optional.<ResidentSeatProgress>empty() : FrontierV3SeatAttempt.progress(level, bootstrap.worldId(), resident,
+                    residents.get(actor)::actuationFacts, authority, body, vacancy, sleep.seat().orElseThrow(), SettlementRestReview.bedAction(sleep, authority, vacancy.isPresent()), seatAttempts);
+            var input = new SettlementRestReview.Input(state.revision(), activity, new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), sleep == null ? place : Optional.empty(), leisure, refused, progress, called, idle, shift, tick);
+            if (SettlementRestReview.review(state, input, life, restingPlaces).isEmpty()) {
                 // Most of a night nothing happens: look again when the sleeper would wake, and now and then at a body in sight.
-                if (sleep != null) schedule(actor, Math.min(SettlementSleepReview.nextReview(actor, activity, shift, life, tick).orElse(Long.MAX_VALUE),
-                        tick + (sleep.bed().filter(use -> use.pendingBody().isPresent()).isPresent() ? 1 : hot.isEmpty() ? 200 : sleep.asleep() && !sleep.bedSettled() ? 40 : 5)));
+                if (sleep != null) schedule(actor, Math.min(SettlementRestReview.nextReview(actor, activity, shift, life, tick).orElse(Long.MAX_VALUE),
+                        tick + (sleep.seat().filter(use -> use.pendingBody().isPresent()).isPresent() ? 1 : hot.isEmpty() ? 200 : sleep.asleep() && !sleep.seatSettled() ? 40 : 5)));
+                if (sleep != null && sleep.atLeisure() && hot.isPresent() && resident != null) FrontierV3OwnedResidentBehaviour.present(level, resident, pastime(level, sleep, resident), sleep.phaseAt(), hot.orElseThrow(), tick);
                 else if (called && !mealFirst) schedule(actor, tick + 200);
                 return false;
             }
             progress.ifPresent(value -> seatReviews.put(actor, value));
             awaitReview(actor, state, AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor,
-                    reply -> new PersistentSettlementActivity.SleepReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture());
+                    reply -> new PersistentSettlementActivity.RestReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture());
             return true;
+        }
+        private static Optional<io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutine.Kind> pastime(ServerLevel level, HouseholdRest rest, net.minecraft.world.entity.Mob resident) {
+            if (rest.seat().isPresent()) return Optional.of(io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutine.Kind.SIT);
+            boolean company = !level.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, resident.getBoundingBox().inflate(5), other -> other != resident && other.isAlive()).isEmpty();
+            return Optional.of(company ? io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutine.Kind.GREET : io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutine.Kind.LOOK_AROUND);
         }
         private void clearProductionPreparation(SubjectId actor) {
             var preparation = producers.remove(actor);
@@ -1554,7 +1573,7 @@ final class FrontierV3ResidentEconomy {
                 }
             }
             var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(),
-                    mealReady || OrdinaryWorkReadiness.needsSleep(bootstrap.ruleset(), state, authority.profile().orElseThrow(), level.getGameTime()), arrivedSupplies, approaching);
+                    mealReady || OrdinaryWorkReadiness.needsRest(bootstrap.ruleset(), state, authority.profile().orElseThrow(), level.getGameTime()), arrivedSupplies, approaching);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance), recovery, returnReceiver, equipmentReceiver);
             var trace = FrontierV3ActivityTrace.scope(level, home.owner.subject());

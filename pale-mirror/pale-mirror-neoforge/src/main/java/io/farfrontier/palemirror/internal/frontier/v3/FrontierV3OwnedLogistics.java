@@ -205,7 +205,7 @@ final class FrontierV3OwnedLogistics {
             var workers = economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().sorted().map(residents::get)
                     .filter(person -> person != null && !person.failed() && person.authorityView().isPresent() && person.actuationFacts().isPresent())
                     .map(person -> new DeliveryWorkSelection.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
-                    .filter(worker -> worker.authority().alive() && !OrdinaryWorkReadiness.needsSleep(environment.geometry().bootstrap().ruleset(), household,
+                    .filter(worker -> worker.authority().alive() && !OrdinaryWorkReadiness.needsRest(environment.geometry().bootstrap().ruleset(), household,
                             worker.authority().profile().orElseThrow(), tick)).toList();
             return new DeliveryWorkSelection.Input(environment.geometry(), state, resources, stock.sources,
                     bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),

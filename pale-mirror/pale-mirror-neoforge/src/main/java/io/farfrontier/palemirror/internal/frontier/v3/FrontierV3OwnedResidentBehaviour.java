@@ -160,9 +160,9 @@ final class FrontierV3OwnedResidentBehaviour {
                     || job == null && FrontierV3WalkPreparation.preferred(level.getServer(), actor).isPresent();
             // An explicit free-body scenario does not depend on optional leisure's
             // economic priority eligibility. Concrete needs and authority still apply.
-            boolean ordinaryNeed = food || !preparedWalk && work || householdPerson.meal().isPresent() || householdPerson.production().isPresent()
-                    || Set.of(OrdinaryWorkReadiness.Reason.ASLEEP, OrdinaryWorkReadiness.Reason.NEEDS_SLEEP)
-                        .contains(OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), tick).reason());
+            // Where people rest by need the household plans their free time; only an operator's walk remains here.
+            boolean ordinaryNeed = food || !preparedWalk && (work || bootstrap.ruleset().residentLife().rest().isPresent()) || householdPerson.meal().isPresent() || householdPerson.production().isPresent()
+                    || OrdinaryWorkReadiness.needsRest(bootstrap.ruleset(), household, authority.profile().orElseThrow(), tick);
             FrontierV3WalkPreparation.observe(level.getServer(),actor,job,ordinaryNeed,()->wake(actor));
             var offer = Optional.<Job>empty(); var target = Optional.<SurfaceAnchor>empty(); var settledSeat = Optional.<ResidentSeatProgress>empty();
             var saferRoute = Optional.<PedestrianPathProof>empty();
@@ -311,18 +311,22 @@ final class FrontierV3OwnedResidentBehaviour {
     }
     private static void present(ServerLevel level, Mob actor, Job job, ActorActuationId actuation, long tick) {
         if (job.purpose() != Purpose.LEISURE || job.phase() != Phase.PAUSING || !actuation.execution().equals(job.admission().successor())) return;
-        if (job.routine().filter(kind -> kind == ResidentRoutine.Kind.LOOK_AROUND).isPresent()) {
-            double yaw = Math.toRadians(actor.getYRot() + 55 * Math.sin((tick - job.phaseAt()) / 35.0));
+        present(level, actor, job.routine(), job.phaseAt(), actuation, tick);
+    }
+    /** What a person at leisure is seen doing: looking around, turning to company, or sitting. */
+    static void present(ServerLevel level, Mob actor, Optional<ResidentRoutine.Kind> routine, long phaseAt, ActorActuationId actuation, long tick) {
+        if (routine.filter(kind -> kind == ResidentRoutine.Kind.LOOK_AROUND).isPresent()) {
+            double yaw = Math.toRadians(actor.getYRot() + 55 * Math.sin((tick - phaseAt) / 35.0));
             actor.getLookControl().setLookAt(actor.getX() - 3 * Math.sin(yaw), actor.getEyeY(), actor.getZ() + 3 * Math.cos(yaw));
-        } else if (job.routine().filter(kind -> kind == ResidentRoutine.Kind.GREET).isPresent()) {
+        } else if (routine.filter(kind -> kind == ResidentRoutine.Kind.GREET).isPresent()) {
             level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, actor.getBoundingBox().inflate(6),
                     other -> other != actor && other.isAlive() && (other instanceof net.minecraft.server.level.ServerPlayer
                         || FrontierV3ActorCarrierComposition.declaredBy(other).filter(value -> value.kind() == ActorKind.RESIDENT).isPresent()))
                 .stream().filter(actor::hasLineOfSight).min(Comparator.comparingDouble(actor::distanceToSqr)).ifPresent(other -> actor.getLookControl().setLookAt(other, 30, 30));
         }
-        int age = (int) Math.min(2400, Math.max(0, tick - job.phaseAt()));
+        int age = (int) Math.min(2400, Math.max(0, tick - phaseAt));
         var payload = new ResidentRoutinePresentationPayload(actor.getId(), actor.getUUID(), actuation.body().physicalEpoch(), actuation.execution().generation(),
-                Math.max(1, tick), job.routine(), age, 40);
+                Math.max(1, tick), routine, age, 40);
         for (var player : level.players()) if (player.distanceToSqr(actor) <= 128 * 128 && NetworkRegistry.hasChannel(player.connection, ResidentRoutinePresentationPayload.TYPE.id()))
             PacketDistributor.sendToPlayer(player, payload);
     }

@@ -229,7 +229,7 @@ abstract class SettlementWork {
         }
         if (person().continuations().isEmpty()) return false;
         var household = opening.population.view().people().get(actor);
-        if (household.meal().isPresent() || household.sleep().filter(HouseholdSleep::occupies).isPresent()) return true;
+        if (household.meal().isPresent() || household.rest().filter(HouseholdRest::occupies).isPresent()) return true;
         var request = person().resumption(controller(), person().continuations().getFirst().execution()).orElseThrow(
                 () -> new IllegalStateException("paused work cannot continue " + actor.value()));
         try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {

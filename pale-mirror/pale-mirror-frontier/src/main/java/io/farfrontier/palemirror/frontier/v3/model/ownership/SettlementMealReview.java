@@ -254,7 +254,7 @@ public final class SettlementMealReview {
         }
         if (meal == null) {
             if (!living) return Optional.empty();
-            if (input.authority().alive() && before.sleep().isEmpty() && nutrition.wantsFood(rules) && input.offer().isPresent()) {
+            if (input.authority().alive() && before.rest().isEmpty() && nutrition.wantsFood(rules) && input.offer().isPresent()) {
                 var offer = input.offer().orElseThrow(); offer.meal().portion().validate(rules.foods());
                 if (!offer.admission().operation().producer().equals(state.owner()) || !offer.admission().target().equals(input.authority().owner())
                         || offer.admission().expectedGeneration() != input.authority().generation()

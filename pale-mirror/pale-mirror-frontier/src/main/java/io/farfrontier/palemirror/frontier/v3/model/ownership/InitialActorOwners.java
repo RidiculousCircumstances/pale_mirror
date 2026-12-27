@@ -22,7 +22,7 @@ public record InitialActorOwners(ResidentAuthorityState authority, ActorBodyOwne
         var permissions = resident.profile().isEmpty()
                 ? Map.of(transportOwner, Set.of(ActorActivityKind.GROUP_MEMBER))
                 : Map.of(activityOwner, bootstrap.ruleset().residentLife().rest().isPresent()
-                        ? Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION, ActorActivityKind.REST)
+                        ? Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION, ActorActivityKind.REST, ActorActivityKind.LEISURE)
                         : Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
                 securityOwner, Set.of(ActorActivityKind.GUARD), cultivationOwner, Set.of(ActorActivityKind.FIELD_HARVEST), forestryOwner, Set.of(ActorActivityKind.FORESTRY), extractionOwner,
                         Set.of(ActorActivityKind.EXTRACTION), clinicalOwner, Set.of(ActorActivityKind.CLINICAL_CARE), logisticsOwner, Set.of(ActorActivityKind.COURIER), tradeOwner,

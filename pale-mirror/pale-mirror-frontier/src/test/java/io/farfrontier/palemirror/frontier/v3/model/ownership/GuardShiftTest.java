@@ -59,9 +59,9 @@ class GuardShiftTest {
                 ResidentAuthorityChange.Admission.VACANT, Optional.empty())).completed();
         var body = new ActorBodyOwnerState(new ActorBodyState(owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
                 ActorLocation.standingOn(SurfaceAnchor.at(0, 70, 0), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        return SettlementSleepReview.review(house, new SettlementSleepReview.Input(house.revision(), house.people().get(actor), new ResidentBehaviourReview.Person(authority, body, Optional.empty(),
-                Optional.of(new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0))), Optional.empty(), false, Optional.empty(),
-                GuardRelief.needs(watch, house, actor, LIFE, RULES, tick), GuardRelief.shift(watch, actor), tick), LIFE, Set.of());
+        return SettlementRestReview.review(house, new SettlementRestReview.Input(house.revision(), house.people().get(actor), new ResidentBehaviourReview.Person(authority, body, Optional.empty(),
+                Optional.of(new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0))), Optional.empty(), Optional.empty(), false, Optional.empty(),
+                GuardRelief.needs(watch, house, actor, LIFE, RULES, tick), false, GuardRelief.shift(watch, actor), tick), LIFE, Set.of());
     }
 
     @Test void newGuardsFillTheShorterShiftAndSomeoneAlwaysServes() {
@@ -83,7 +83,7 @@ class GuardShiftTest {
     }
     @Test void aServingGuardLeavesForBedWithItsServicePausedAndOnlyInItsOwnHours() {
         var watch = watch(6, true); var day = one(watch, GuardShift.DAY); var night = one(watch, GuardShift.NIGHT); long evening = 17_000;
-        var request = toBed(household(), watch, day, true, evening).orElseThrow().apply(household()).people().get(day).sleep().orElseThrow().admission();
+        var request = toBed(household(), watch, day, true, evening).orElseThrow().apply(household()).people().get(day).rest().orElseThrow().admission();
         assertEquals(ResidentAuthorityChange.Admission.SUSPEND, request.admission());
         assertTrue(toBed(household(), watch, night, true, evening).isEmpty(), "the night watch does not turn in with everybody else");
     }

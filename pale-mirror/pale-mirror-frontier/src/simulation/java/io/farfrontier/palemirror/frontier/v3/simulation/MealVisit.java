@@ -119,7 +119,7 @@ final class MealVisit {
 
     private Optional<SettlementMealReview.Offer> available(SubjectId id) {
         var state = household.view();
-        if (!geometry.reconsiders(id) || state.people().get(id).sleep().isPresent()) return Optional.empty();
+        if (!geometry.reconsiders(id) || state.people().get(id).rest().isPresent()) return Optional.empty();
         var authority = people.get(id);
         var body = bodies.get(id);
         if (!authority.alive() || authority.pending().isPresent()

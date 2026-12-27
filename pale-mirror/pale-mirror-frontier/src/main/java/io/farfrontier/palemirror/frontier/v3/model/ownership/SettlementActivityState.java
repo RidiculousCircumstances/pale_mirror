@@ -123,28 +123,30 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
     }
     /** Fatigue is kept only where the rules let people sleep. One person does one household activity at a time. */
     public record Person(ResidentNutrition nutrition, ResidentStarvation starvation, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production,
-            Optional<ResidentFatigue> fatigue, Optional<HouseholdSleep> sleep) {
+            Optional<ResidentFatigue> fatigue, Optional<ResidentRecreation> recreation, Optional<HouseholdRest> rest) {
         public Person(ResidentNutrition nutrition, ResidentStarvation starvation, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production) {
-            this(nutrition, starvation, meal, mealsConsumed, production, Optional.empty(), Optional.empty());
+            this(nutrition, starvation, meal, mealsConsumed, production, Optional.empty(), Optional.empty(), Optional.empty());
         }
         public Person {
             Objects.requireNonNull(production); if (production.isPresent() && meal.isPresent()) throw new IllegalArgumentException("resident cannot eat and run production concurrently");
             Objects.requireNonNull(nutrition); Objects.requireNonNull(starvation); Objects.requireNonNull(meal);
             if (mealsConsumed < 0) throw new IllegalArgumentException("negative meal count");
-            Objects.requireNonNull(fatigue); Objects.requireNonNull(sleep);
-            if (sleep.isPresent() && (meal.isPresent() || production.isPresent() || fatigue.isEmpty())
-                    || fatigue.filter(value -> value.mode() != sleep.map(HouseholdSleep::mode).orElse(ResidentFatigue.Mode.AWAKE)).isPresent())
-                throw new IllegalArgumentException("a sleeper does nothing else and rests exactly as they lie");
+            Objects.requireNonNull(fatigue); Objects.requireNonNull(recreation); Objects.requireNonNull(rest);
+            if (rest.isPresent() && (meal.isPresent() || production.isPresent()) || fatigue.isPresent() != recreation.isPresent() || rest.isPresent() && fatigue.isEmpty()
+                    || fatigue.filter(value -> value.mode() != rest.map(HouseholdRest::mode).orElse(ResidentFatigue.Mode.AWAKE)).isPresent()
+                    || recreation.filter(value -> value.mode() != rest.map(HouseholdRest::recreation).orElse(ResidentRecreation.Mode.BUSY)).isPresent())
+                throw new IllegalArgumentException("a resting person does nothing else and recovers exactly as they rest");
         }
-        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, starvation, meal, mealsConsumed, next, fatigue, sleep); }
-        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, starvation, next, mealsConsumed, production, fatigue, sleep); }
+        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, starvation, meal, mealsConsumed, next, fatigue, recreation, rest); }
+        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, starvation, next, mealsConsumed, production, fatigue, recreation, rest); }
         /** Eating changes food, never how rested somebody is. */
         public Person fed(ResidentNutrition food, ResidentStarvation hunger, Optional<Meal> next, long meals) {
-            return new Person(food, hunger, next, meals, production, fatigue, sleep);
+            return new Person(food, hunger, next, meals, production, fatigue, recreation, rest);
         }
-        public Person withSleep(Optional<HouseholdSleep> next, long tick, RestRules rules) {
+        public Person withRest(Optional<HouseholdRest> next, long tick, RestRules rules) {
             return new Person(nutrition, starvation, meal, mealsConsumed, production,
-                    fatigue.map(value -> value.changed(next.map(HouseholdSleep::mode).orElse(ResidentFatigue.Mode.AWAKE), tick, rules)), next);
+                    fatigue.map(value -> value.changed(next.map(HouseholdRest::mode).orElse(ResidentFatigue.Mode.AWAKE), tick, rules)),
+                    recreation.map(value -> value.changed(next.map(HouseholdRest::recreation).orElse(ResidentRecreation.Mode.BUSY), tick, rules.leisure())), next);
         }
     }
     /** Short loan for ONE interaction, never held through travel, seat contact or the eating interval. */
@@ -179,11 +181,11 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
                     || !meal.admission().operation().producer().equals(owner)) throw new IllegalArgumentException("foreign household meal");
             if (meal.seat().filter(use -> !seats.add(use.place().id())).isPresent()) throw new IllegalArgumentException("dining seat has two household reservations");
         });
-        for (var entry : people.entrySet()) entry.getValue().sleep().ifPresent(sleep -> {
+        for (var entry : people.entrySet()) entry.getValue().rest().ifPresent(sleep -> {
             if (!sleep.admission().target().subject().equals(entry.getKey()) || !sleep.admission().operation().producer().equals(owner))
-                throw new IllegalArgumentException("foreign household sleep");
-            if (sleep.bed().filter(use -> !use.place().home().equals(owner.subject()) || !seats.add(use.place().id())).isPresent())
-                throw new IllegalArgumentException("bed is foreign or has two sleepers");
+                throw new IllegalArgumentException("foreign household rest");
+            if (sleep.seat().filter(use -> !use.place().home().equals(owner.subject()) || !seats.add(use.place().id())).isPresent())
+                throw new IllegalArgumentException("resting place is foreign or taken twice");
         });
         for (var entry : people.entrySet()) entry.getValue().production().ifPresent(job -> {
             if (!job.admission().target().subject().equals(entry.getKey()) || !job.admission().operation().producer().equals(owner))
@@ -199,7 +201,7 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
     public static SettlementActivityState fresh(CanonicalOwnerId owner, Collection<SubjectId> residents, FrontierRuleset.ResidentLife rules) {
         var people = new LinkedHashMap<SubjectId, Person>();
         for (var actor : residents) if (people.putIfAbsent(actor, new Person(ResidentNutrition.nourishedAtTick(0, rules), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty(),
-                rules.rest().map(rest -> ResidentFatigue.rested(0, rest)), Optional.empty())) != null)
+                rules.rest().map(rest -> ResidentFatigue.rested(0, rest)), rules.rest().map(rest -> ResidentRecreation.full(0, rest.leisure())), Optional.empty())) != null)
             throw new IllegalArgumentException("duplicate household member");
         return new SettlementActivityState(owner, 0, people, Optional.empty());
     }

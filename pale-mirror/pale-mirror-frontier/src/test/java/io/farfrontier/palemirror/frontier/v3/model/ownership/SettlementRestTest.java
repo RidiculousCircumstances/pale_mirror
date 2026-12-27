@@ -11,13 +11,15 @@ import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
-class SettlementSleepTest {
+class SettlementRestTest {
     private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:household-sleep"), 139,
             FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38"));
     private static final Settlement HOME = BOOT.settlements().getFirst();
     private static final RestRules REST = RestRules.initial();
     private static final FrontierRuleset.ResidentLife LIFE = BOOT.ruleset().residentLife().withRest(REST);
     private static final List<SeatPlace> BEDS = BedPlaces.of(BOOT, HOME.id());
+    private static final FrontierBootstrap RESTING = resting();
+    private static final FrontierWorldState GEOMETRY = FrontierWorldState.initial(RESTING);
     private static final CanonicalOwnerId HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME.id());
     private static final SubjectId ACTOR = HOME.residents().getFirst().id();
     private static final long EVENING = 17_000;
@@ -25,7 +27,7 @@ class SettlementSleepTest {
 
     private static final class Night {
         final SeatPlace bed = BedPlaces.assigned(BEDS, HOME.residents().stream().map(Resident::id).toList()).get(ACTOR);
-        ResidentAuthorityState authority = ResidentAuthorityState.vacant(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR), Map.of(HOUSE, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.REST)))
+        ResidentAuthorityState authority = ResidentAuthorityState.vacant(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR), Map.of(HOUSE, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.REST, ActorActivityKind.LEISURE)))
                 .withInitialProfile(HumanPopulation.initialProfile(BOOT, HOME.residents().getFirst(), 0));
         SettlementActivityState home = SettlementActivityState.fresh(HOUSE, HOME.residents().stream().map(Resident::id).toList(), LIFE);
         ActorBodyOwnerState body; boolean near;
@@ -45,21 +47,22 @@ class SettlementSleepTest {
         }
         ActorBodyOwnerState change(ActorBodyOwnerEvent.Change change) { return body.apply(new ActorBodyOwnerEvent(body.body().owner(), UUID.randomUUID(), body.sequence(), change), BOOT.bounds()); }
         SettlementActivityState.Person person() { return home.people().get(ACTOR); }
-        HouseholdSleep sleep() { return person().sleep().orElseThrow(); }
+        HouseholdRest sleep() { return person().rest().orElseThrow(); }
         ActorHotObservation proof() { return new ActorHotObservation(new ActorActuationId(new ActorBodyId(ACTOR, 1), sleep().admission().successor()), body.sequence()); }
         boolean step(long tick) { return step(tick, false, false, Optional.empty()); }
+        Optional<LeisurePlaces.Choice> leisure = Optional.empty(); boolean idle;
         boolean step(long tick, boolean refused, boolean called, Optional<ResidentSeatProgress> seat) {
             var vacancy = near ? Optional.<ActorBodyTravel.Vacancy>empty()
                     : Optional.of(new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
-            var event = SettlementSleepReview.review(home, new SettlementSleepReview.Input(home.revision(), person(),
-                    new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), Optional.of(bed), refused, seat, called, Optional.empty(), tick), LIFE, Set.copyOf(BEDS));
+            var event = SettlementRestReview.review(home, new SettlementRestReview.Input(home.revision(), person(),
+                    new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy), Optional.of(bed), leisure, refused, seat, called, idle, Optional.empty(), tick), LIFE, LeisurePlaces.resting(RESTING, HOME.id()));
             event.ifPresent(value -> home = SettlementActivityCodec.event(SettlementActivityCodec.event(value)).apply(home));
             assertEquals(home, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home)));
             return event.isPresent();
         }
         void goToBed(long tick) { assertTrue(step(tick)); admit(); assertTrue(step(tick + 1)); assertEquals(SettlementActivityState.Stage.ACTIVE, sleep().stage()); }
         void admit() { authority = settle(authority.opened(sleep().admission())); }
-        void leave(long tick) { assertTrue(step(tick)); authority = settle(authority.opened(sleep().release().orElseThrow())); assertTrue(step(tick + 1)); assertTrue(person().sleep().isEmpty()); }
+        void leave(long tick) { assertTrue(step(tick)); authority = settle(authority.opened(sleep().release().orElseThrow())); assertTrue(step(tick + 1)); assertTrue(person().rest().isEmpty()); }
         ResidentAuthorityState settle(ResidentAuthorityState opened) {
             var request = opened.pending().orElseThrow().change(); var next = opened;
             for (var party : List.of(ResidentAuthorityChange.Party.ACTIVITY, ResidentAuthorityChange.Party.PHYSICAL)) {
@@ -85,7 +88,7 @@ class SettlementSleepTest {
     @Test void aNightFarFromPlayersIsWalkedSleptAndLeftWithoutAPose() {
         var night = new Night(HOME.structures().getFirst().placement().support(HOME.structures().getFirst().definition().primaryEntranceDefinition().supports().getFirst()));
         assertFalse(night.step(9_000)); night.goToBed(EVENING);
-        assertEquals(List.of(night.bed.approach()), SettlementSleepReview.movement(night.sleep()).orElseThrow().legalStations());
+        assertEquals(List.of(night.bed.approach()), SettlementRestReview.movement(night.sleep()).orElseThrow().legalStations());
         assertFalse(night.step(EVENING + 50)); night.body = night.standing(night.bed.approach());
         assertTrue(night.step(EVENING + 100)); assertEquals(ResidentFatigue.Mode.IN_BED, night.sleep().mode());
         long wake = night.person().fatigue().orElseThrow().boundTick(REST);
@@ -96,21 +99,57 @@ class SettlementSleepTest {
         var night = new Night(BEDS.getFirst().approach()); night.body = night.standing(night.bed.approach()); night.appear(); night.goToBed(EVENING);
         assertFalse(night.step(EVENING + 2)); assertEquals(ResidentFatigue.Mode.AWAKE, night.sleep().mode());
         move(night, SeatUse.Action.ENTER, night.bed.contact(), EVENING + 3);
-        assertEquals(ResidentFatigue.Mode.IN_BED, night.sleep().mode()); assertFalse(night.sleep().bedSettled());
+        assertEquals(ResidentFatigue.Mode.IN_BED, night.sleep().mode()); assertFalse(night.sleep().seatSettled());
         assertTrue(night.step(EVENING + 500, false, true, Optional.empty())); assertEquals(ResidentFatigue.Mode.AWAKE, night.person().fatigue().orElseThrow().mode());
-        assertFalse(night.step(EVENING + 501)); move(night, SeatUse.Action.EXIT, night.bed.egress(), EVENING + 502); assertTrue(night.sleep().bedSettled());
+        assertFalse(night.step(EVENING + 501)); move(night, SeatUse.Action.EXIT, night.bed.egress(), EVENING + 502); assertTrue(night.sleep().seatSettled());
         night.leave(EVENING + 510);
     }
     @Test void aBedThatCannotBeUsedMeansTheFloorAndSlowerRest() {
         var night = new Night(BEDS.getFirst().approach()); night.goToBed(EVENING);
-        assertTrue(night.step(EVENING + 5, true, false, Optional.empty())); assertTrue(night.sleep().bed().isEmpty());
+        assertTrue(night.step(EVENING + 5, true, false, Optional.empty())); assertTrue(night.sleep().seat().isEmpty());
         assertTrue(night.step(EVENING + 6)); assertEquals(ResidentFatigue.Mode.ON_FLOOR, night.person().fatigue().orElseThrow().mode());
     }
     private static void move(Night night, SeatUse.Action action, SurfaceAnchor to, long tick) {
-        var use = night.sleep().bed().orElseThrow(); var before = action == SeatUse.Action.ENTER ? ResidentSeatProgress.Pose.STANDING : ResidentSeatProgress.Pose.SEATED;
+        var use = night.sleep().seat().orElseThrow(); var before = action == SeatUse.Action.ENTER ? ResidentSeatProgress.Pose.STANDING : ResidentSeatProgress.Pose.SEATED;
         var pending = use.prepared(night.proof().actuation(), action, SeatUse.ExecutionMode.LOCAL);
         assertTrue(night.step(tick, false, false, Optional.of(new ResidentSeatProgress(use, pending, Optional.of(night.proof()), before)))); night.observe(to);
         assertTrue(night.step(tick + 1, false, false, Optional.of(new ResidentSeatProgress(pending, pending.changed(action, true, tick + 1), Optional.of(night.proof()),
                 action == SeatUse.Action.ENTER ? ResidentSeatProgress.Pose.SEATED : ResidentSeatProgress.Pose.STANDING))));
+    }
+    /** The same furnished settlement under rules where people rest. */
+    private static FrontierBootstrap resting() {
+        return new FrontierBootstrap(BOOT.worldId(), BOOT.seed(), BOOT.bounds(), BOOT.settlements(), BOOT.hive(), FrontierRulesets.withRest(BOOT.ruleset(), "test-resting-r1"), BOOT.terrain(), BOOT.initialFieldLayouts());
+    }
+    @Test void anHourOffIsSpentSomewhereAndEndsWhenThereWasEnoughOfIt() {
+        var free = new Night(BEDS.getFirst().approach()); long due = 10_020; free.body = free.standing(BEDS.getFirst().approach());
+        free.leisure = Optional.of(LeisurePlaces.choose(GEOMETRY, free.home, ACTOR, BEDS.getFirst().approach(), Set.of(), due)); var place = free.leisure.orElseThrow().station();
+        assertFalse(free.step(due - 1)); assertFalse(free.step(due, false, true, Optional.empty()), "a meal comes first");
+        free.goToBed(due); assertEquals(ActorActivityKind.LEISURE, free.sleep().admission().activity().kind());
+        assertEquals(List.of(place), SettlementRestReview.movement(free.sleep()).orElseThrow().legalStations()); assertFalse(free.step(due + 40));
+        free.body = free.standing(place); assertTrue(free.step(due + 100)); assertTrue(free.sleep().atLeisure()); assertEquals(ResidentFatigue.Mode.AWAKE, free.sleep().mode());
+        long enough = free.person().recreation().orElseThrow().fullTick(REST.leisure()); assertFalse(free.step(enough - 1)); assertTrue(free.step(enough)); free.leave(enough + 1);
+        assertEquals(REST.leisure().capacityUnits(), free.person().recreation().orElseThrow().units()); assertFalse(free.step(enough + 10));
+        assertTrue(free.person().fatigue().orElseThrow().through(enough + 10, REST).restUnits() < 750, "time off is not sleep");
+    }
+    @Test void whoeverHasNothingToDoTakesTimeOffSooner() {
+        var free = new Night(BEDS.getFirst().approach()); long early = 4_020; free.leisure = Optional.of(new LeisurePlaces.Choice(Optional.empty(), BEDS.getFirst().approach()));
+        assertFalse(free.step(early)); free.idle = true; assertFalse(free.step(early - 1)); assertTrue(free.step(early));
+    }
+    @Test void peopleGatherButNeverShareASpot() {
+        var home = SettlementActivityState.fresh(HOUSE, HOME.residents().stream().map(Resident::id).toList(), LIFE); var here = BEDS.getFirst().approach(); long tick = 10_100;
+        var taken = new LinkedHashMap<SubjectId, LeisurePlaces.Choice>(); int beside = 0;
+        for (var person : HOME.residents().subList(0, 8)) {
+            var choice = LeisurePlaces.choose(GEOMETRY, home, person.id(), here, Set.of(), tick); assertEquals(choice, LeisurePlaces.choose(GEOMETRY, home, person.id(), here, Set.of(), tick));
+            assertFalse(taken.values().stream().anyMatch(other -> other.station().equals(choice.station())));
+            if (taken.values().stream().anyMatch(other -> Math.max(Math.abs(other.station().x() - choice.station().x()), Math.abs(other.station().z() - choice.station().z())) <= 4)) beside++;
+            taken.put(person.id(), choice);
+            var admission = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, person.id()), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.LEISURE, person.id(), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.LEISURE).interruption()),
+                    ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            home = new SettlementActivityState.Changed(home.revision(), person.id(), home.people().get(person.id()).withRest(Optional.of(HouseholdRest.admitting(admission, choice.seat(), choice.station(), tick)),
+                    tick, REST), Optional.empty()).apply(home);
+        }
+        assertTrue(beside >= 3, "only " + beside + " of eight found company: " + taken.values());
+        assertTrue(taken.values().stream().anyMatch(choice -> choice.seat().isPresent())); assertTrue(taken.values().stream().noneMatch(choice -> choice.station().equals(here)));
     }
 }

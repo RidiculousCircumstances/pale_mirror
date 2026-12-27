@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
-import io.farfrontier.palemirror.frontier.v3.model.rest.ResidentFatigue;
+import io.farfrontier.palemirror.frontier.v3.model.rest.*;
 import java.io.*;
 import java.util.*;
 
@@ -51,11 +51,14 @@ public final class SettlementActivityCodec {
         if (person.fatigue().isPresent()) {
             var fatigue = person.fatigue().orElseThrow(); out.writeInt(fatigue.restUnits()); out.writeLong(fatigue.evaluatedTick()); out.writeLong(fatigue.remainder()); out.writeByte(fatigue.mode().wireTag());
         }
-        out.writeBoolean(person.sleep().isPresent());
-        if (person.sleep().isPresent()) {
-            var sleep = person.sleep().orElseThrow(); ResidentAuthorityCodec.change(out, sleep.admission()); out.writeBoolean(sleep.bed().isPresent());
-            if (sleep.bed().isPresent()) SeatStateCodec.use(out, sleep.bed().orElseThrow());
-            out.writeUTF(sleep.stage().name()); out.writeLong(sleep.phaseAt()); out.writeBoolean(sleep.asleep()); surface(out, sleep.place()); out.writeLong(sleep.routeRevision());
+        if (person.recreation().isPresent()) {
+            var recreation = person.recreation().orElseThrow(); out.writeInt(recreation.units()); out.writeLong(recreation.evaluatedTick()); out.writeLong(recreation.remainder()); out.writeByte(recreation.mode().wireTag());
+        }
+        out.writeBoolean(person.rest().isPresent());
+        if (person.rest().isPresent()) {
+            var sleep = person.rest().orElseThrow(); ResidentAuthorityCodec.change(out, sleep.admission()); out.writeBoolean(sleep.seat().isPresent());
+            if (sleep.seat().isPresent()) SeatStateCodec.use(out, sleep.seat().orElseThrow());
+            out.writeUTF(sleep.stage().name()); out.writeLong(sleep.phaseAt()); out.writeBoolean(sleep.settled()); surface(out, sleep.place()); out.writeLong(sleep.routeRevision());
             out.writeBoolean(sleep.release().isPresent()); if (sleep.release().isPresent()) ResidentAuthorityCodec.change(out, sleep.release().orElseThrow());
         }
     }
@@ -78,19 +81,21 @@ public final class SettlementActivityCodec {
             meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, supply, stage, tick, dining, returnTo, release, seat, routeRevision));
         }
         var production = in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in, format >= 14)) : Optional.<HouseholdProductionJob>empty();
-        // Households saved before people slept keep neither fatigue nor a bed.
+        // Households saved before people rested know neither fatigue nor leisure.
         if (format < 15) return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, production);
         var fatigue = in.readBoolean() ? Optional.of(new ResidentFatigue(in.readInt(), in.readLong(), in.readLong(), ResidentFatigue.Mode.fromWireTag(in.readUnsignedByte())))
                 : Optional.<ResidentFatigue>empty();
-        return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, production, fatigue, in.readBoolean() ? Optional.of(sleep(in)) : Optional.empty());
+        var recreation = fatigue.isPresent() ? Optional.of(new ResidentRecreation(in.readInt(), in.readLong(), in.readLong(), ResidentRecreation.Mode.fromWireTag(in.readUnsignedByte())))
+                : Optional.<ResidentRecreation>empty();
+        return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, production, fatigue, recreation, in.readBoolean() ? Optional.of(sleep(in)) : Optional.empty());
     }
-    private static HouseholdSleep sleep(DataInputStream in) throws IOException {
+    private static HouseholdRest sleep(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("sleep lost its admission");
         var bed = in.readBoolean() ? Optional.of(SeatStateCodec.use(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse>empty();
         var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); long phaseAt = in.readLong(); boolean asleep = in.readBoolean(); var place = surface(in); long route = in.readLong();
         Optional<ResidentAuthorityChange.Release> release = Optional.empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("sleep lost its release"); release = Optional.of(value); }
-        return new HouseholdSleep(admission, bed, stage, phaseAt, asleep, place, route, release);
+        return new HouseholdRest(admission, bed, stage, phaseAt, asleep, place, route, release);
     }
     private static void stock(DataOutputStream out, Optional<SettlementActivityState.StockUse> value) throws IOException {
         out.writeBoolean(value.isPresent()); if (value.isPresent()) { out.writeUTF(value.orElseThrow().resident().value()); ResourceStockCodec.change(out, value.orElseThrow().request()); }

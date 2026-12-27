@@ -12,7 +12,7 @@ public final class HouseholdPresence {
         if (person == null || !home.owner().world().equals(resident.owner().world()) || !resident.alive() || resident.pending().isPresent()
                 || home.stock().filter(value -> value.resident().equals(actor)).isPresent()) return Optional.empty();
         var current = resident.current().orElse(null);
-        boolean idle = person.meal().isEmpty() && person.sleep().isEmpty() && person.production().isEmpty() && resident.continuations().isEmpty();
+        boolean idle = person.meal().isEmpty() && person.rest().isEmpty() && person.production().isEmpty() && resident.continuations().isEmpty();
         long sequence = Math.incrementExact(resident.acceptedSequences().getOrDefault(home.owner(), 0L));
         if (needed && idle && current == null && resident.permittedActivities().getOrDefault(home.owner(), java.util.Set.of()).contains(ActorActivityKind.PRESENCE))
             return Optional.of(new ResidentAuthorityChange.Acquire(resident.owner(), new OwnerOperationId(home.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),

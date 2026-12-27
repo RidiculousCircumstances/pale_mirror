@@ -128,7 +128,7 @@ public final class SettlementProductionReview {
         }
         if (job == null) {
             var offered = input.offer().orElse(null);
-            if (offered == null || person.meal().isPresent() || person.sleep().isPresent() || input.attendancePlan().filter(AttendancePlan::needReady).isPresent() || !input.authority().alive() || input.authority().current().isPresent() || input.authority().pending().isPresent()
+            if (offered == null || person.meal().isPresent() || person.rest().isPresent() || input.attendancePlan().filter(AttendancePlan::needReady).isPresent() || !input.authority().alive() || input.authority().current().isPresent() || input.authority().pending().isPresent()
                     || !input.authority().continuations().isEmpty() || !input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
                     || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.stage() != SettlementActivityState.Stage.ADMITTING

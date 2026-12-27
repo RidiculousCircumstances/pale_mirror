@@ -4,8 +4,14 @@ package io.farfrontier.palemirror.frontier.v3.model.rest;
  * the thresholds name how tired they are. The nightly hours are a preference, exhaustion is not. */
 public record RestRules(int sleepStartTick, int sleepTicks, int personalSpreadTicks, int capacityUnits, int awakeTicksPerUnit,
         int asleepTicksPerUnit, int nightSleepBelowUnits, int tiredBelowUnits, int veryTiredBelowUnits, int floorRecoveryPermille,
-        int guardServiceTicks, int nightWatchPermille) {
+        int guardServiceTicks, int nightWatchPermille, LeisureRules leisure) {
+    public RestRules(int sleepStartTick, int sleepTicks, int personalSpreadTicks, int capacityUnits, int awakeTicksPerUnit, int asleepTicksPerUnit, int nightSleepBelowUnits,
+            int tiredBelowUnits, int veryTiredBelowUnits, int floorRecoveryPermille, int guardServiceTicks, int nightWatchPermille) {
+        this(sleepStartTick, sleepTicks, personalSpreadTicks, capacityUnits, awakeTicksPerUnit, asleepTicksPerUnit, nightSleepBelowUnits, tiredBelowUnits, veryTiredBelowUnits,
+                floorRecoveryPermille, guardServiceTicks, nightWatchPermille, LeisureRules.initial());
+    }
     public RestRules {
+        java.util.Objects.requireNonNull(leisure);
         if (sleepStartTick < 1 || sleepTicks < 1 || personalSpreadTicks < 0 || personalSpreadTicks >= Math.min(sleepStartTick, sleepTicks)
                 || capacityUnits < 1 || capacityUnits > 1_000_000 || awakeTicksPerUnit < 1 || asleepTicksPerUnit < 1
                 || veryTiredBelowUnits < 1 || tiredBelowUnits <= veryTiredBelowUnits || nightSleepBelowUnits <= tiredBelowUnits
@@ -20,6 +26,6 @@ public record RestRules(int sleepStartTick, int sleepTicks, int personalSpreadTi
     public String canonicalText() {
         return sleepStartTick + ":" + sleepTicks + ":" + personalSpreadTicks + ":" + capacityUnits + ":" + awakeTicksPerUnit + ":" + asleepTicksPerUnit
                 + ":" + nightSleepBelowUnits + ":" + tiredBelowUnits + ":" + veryTiredBelowUnits + ":" + floorRecoveryPermille
-                + ":" + guardServiceTicks + ":" + nightWatchPermille;
+                + ":" + guardServiceTicks + ":" + nightWatchPermille + ":" + leisure.canonicalText();
     }
 }

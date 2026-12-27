@@ -24,19 +24,20 @@ public final class GuardRelief {
             SecurityRules rules, long tick) {
         var duty = duty(security, actor).orElse(null);
         if (duty == null) return false;
-        var person = Optional.ofNullable(household.people().get(actor)); boolean asleep = person.flatMap(SettlementActivityState.Person::sleep).isPresent();
+        var person = Optional.ofNullable(household.people().get(actor)); var rest = person.flatMap(SettlementActivityState.Person::rest);
+        boolean asleep = rest.filter(HouseholdRest::sleeping).isPresent();
         // Nobody can be kept up for ever: an exhausted guard lies down even in danger and is not roused until fit to stand.
         if (life.rest().isPresent() && person.flatMap(SettlementActivityState.Person::fatigue).map(fatigue -> fatigue.through(tick, life.rest().orElseThrow()).restUnits())
                 .filter(units -> units < (asleep ? life.rest().orElseThrow().veryTiredBelowUnits() : 1)).isPresent()) return false;
         if (alarm(security, rules, tick)) return true;
         // Once in bed a guard sleeps the shift's hours out; the timetable alone calls to the next watch.
-        if (asleep) return false;
+        if (rest.isPresent()) return false;
         if (duty.shift().isEmpty() || life.rest().isEmpty()) return false;
         var own = hours(duty, life);
         if (own.sinceDuty(tick) > PATIENCE_TICKS) return false;
         return security.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).filter(other -> other.shift().isPresent() && !other.id().equals(duty.id()))
                 .filter(other -> hours(other, life).at(tick) == RestTimetable.Hours.DUTY)
-                .anyMatch(other -> Optional.ofNullable(household.people().get(other.execution().actorId())).flatMap(SettlementActivityState.Person::sleep).filter(HouseholdSleep::occupies).isPresent());
+                .anyMatch(other -> Optional.ofNullable(household.people().get(other.execution().actorId())).flatMap(SettlementActivityState.Person::rest).filter(HouseholdRest::occupies).isPresent());
     }
     /** Every guard comes out when an enemy has been seen lately or is being answered. */
     public static boolean alarm(GuardRecruitmentState security, SecurityRules rules, long tick) {

@@ -9,15 +9,15 @@ import java.util.Optional;
  * review. This owns no task, stock, appointment or activity grant. */
 public final class OrdinaryWorkReadiness {
     private OrdinaryWorkReadiness() { }
-    public enum Reason { PERMITTED, OUTSIDE_WORK_WINDOW, HOUSEHOLD_MEMBER_NOT_OBSERVED, MEAL_IN_PROGRESS, ASLEEP, NEEDS_SLEEP }
-    /** Whether the settlement works now, who the person is, and whether they should be in bed instead. */
-    public record Admission(boolean open, Optional<SettlementActivityState.Person> member, boolean sleepy) {
+    public enum Reason { PERMITTED, OUTSIDE_WORK_WINDOW, HOUSEHOLD_MEMBER_NOT_OBSERVED, MEAL_IN_PROGRESS, RESTING, NEEDS_REST }
+    /** Whether the settlement works now, who the person is, and whether sleep or time off comes first. */
+    public record Admission(boolean open, Optional<SettlementActivityState.Person> member, boolean needsRest) {
         public boolean checked() { return member.isPresent() && open; }
         public Reason reason() {
             return !open ? Reason.OUTSIDE_WORK_WINDOW
                     : member.isEmpty() ? Reason.HOUSEHOLD_MEMBER_NOT_OBSERVED
                     : member.orElseThrow().meal().isPresent() ? Reason.MEAL_IN_PROGRESS
-                    : member.orElseThrow().sleep().filter(HouseholdSleep::occupies).isPresent() ? Reason.ASLEEP : sleepy ? Reason.NEEDS_SLEEP : Reason.PERMITTED;
+                    : member.orElseThrow().rest().filter(HouseholdRest::occupies).isPresent() ? Reason.RESTING : needsRest ? Reason.NEEDS_REST : Reason.PERMITTED;
         }
         public boolean permitted() { return reason() == Reason.PERMITTED; }
 
@@ -48,17 +48,20 @@ public final class OrdinaryWorkReadiness {
         if (household != null && !household.owner().subject().equals(person.settlementId()))
             throw new IllegalArgumentException("ordinary work read lost its resident household");
         var life = rules.residentLife(); var member = Optional.ofNullable(household == null ? null : household.people().get(person.id()));
-        boolean sleepy = life.rest().isPresent() && member.flatMap(SettlementActivityState.Person::fatigue)
-                .filter(fatigue -> RestTimetable.of(person.id(), life.dayTicks(), life.rest().orElseThrow()).sleepy(fatigue, life.rest().orElseThrow(), tick)).isPresent();
-        return new Admission(SettlementDailySchedule.from(life).admitsWork(tick), member, sleepy);
+        boolean needsRest = life.rest().isPresent() && member.filter(value -> {
+            var rest = life.rest().orElseThrow(); var hours = RestTimetable.of(person.id(), life.dayTicks(), rest);
+            return value.fatigue().filter(fatigue -> hours.sleepy(fatigue, rest, tick)).isPresent()
+                    || value.recreation().filter(recreation -> hours.wantsLeisure(recreation, false, rest, tick)).isPresent();
+        }).isPresent();
+        return new Admission(SettlementDailySchedule.from(life).admitsWork(tick), member, needsRest);
     }
-    /** Someone in bed, or who should be there, is offered no new work of any kind. */
-    public static boolean needsSleep(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person, long tick) {
+    /** Someone asleep or at leisure, or who should be, is offered no new work of any kind. */
+    public static boolean needsRest(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person, long tick) {
         var admission = admission(rules, household, person, tick);
-        return admission.sleepy() || admission.member().flatMap(SettlementActivityState.Person::sleep).filter(HouseholdSleep::occupies).isPresent();
+        return admission.needsRest() || admission.member().flatMap(SettlementActivityState.Person::rest).filter(HouseholdRest::occupies).isPresent();
     }
     /** Food that is really there comes before bed, unless the person can no longer stand. */
-    public static boolean mealBeforeSleep(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person,
+    public static boolean mealBeforeRest(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person,
             FungibleResourceLedger stock, Collection<ContainerRecord> containers, long tick) {
         var observed = read(rules, household, person, stock, containers, tick);
         return observed.hungry() && !observed.foodStockAbsent() && observed.admission().member().flatMap(SettlementActivityState.Person::fatigue)

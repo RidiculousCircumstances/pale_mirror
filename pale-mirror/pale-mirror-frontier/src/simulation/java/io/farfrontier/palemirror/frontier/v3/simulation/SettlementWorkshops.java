@@ -256,7 +256,7 @@ final class SettlementWorkshops {
     DeliveryWorkSelection.Input deliveryInput() {
         var workers = owners.economy().permissions().workers(ResidentWorkKind.LOGISTICS).stream().sorted()
                 .map(id -> new DeliveryWorkSelection.Worker(opening.authorities.get(id), opening.facts(id)))
-                .filter(worker -> worker.authority().alive() && !OrdinaryWorkReadiness.needsSleep(opening.state.world.ruleset(), opening.population.view(),
+                .filter(worker -> worker.authority().alive() && !OrdinaryWorkReadiness.needsRest(opening.state.world.ruleset(), opening.population.view(),
                         worker.authority().profile().orElseThrow(), now())).toList();
         return new DeliveryWorkSelection.Input(opening.state.geography(), opening.logistics, owners.stock(), opening.sources(),
                 opening.equipment(), workers, opening.deliveries, buffers);

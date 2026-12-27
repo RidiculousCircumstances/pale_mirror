@@ -49,8 +49,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 FrontierV3ResidentBodyActivities::personalDeparture)));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
-    private static Capability require(ActorActivityKind kind) {
-        var capability = CAPABILITIES.get(kind);
+    /** Free time belongs to the household where people rest by need, and to personal behaviour elsewhere. */
+    private static Capability require(ResidentAuthorityState.Grant grant) {
+        var kind = grant.execution().activityKind();
+        var capability = CAPABILITIES.get(kind == ActorActivityKind.LEISURE && grant.controller().kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY ? ActorActivityKind.REST : kind);
         if (capability == null) throw new IllegalArgumentException("activity has no registered independent body capability: " + kind);
         return capability;
     }
@@ -65,7 +67,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             if (meal != null && meal.activity().phase() == ResidentMeal.Phase.MOVE_TO_DINING && meal.seat()
                     .filter(use -> body.location().supportingSurface().equals(use.place().approach())).isPresent()) return false;
         }
-        return require(grant.execution().activityKind()).courtesy().test(addresses, grant);
+        return require(grant).courtesy().test(addresses, grant);
     }
     private static SettlementActivityState.Person householdPerson(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) return null;
@@ -75,26 +77,26 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     }
     private static boolean presenceCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var person = householdPerson(addresses, grant);
-        return person != null && person.meal().isEmpty() && person.production().isEmpty() && person.sleep().isEmpty();
+        return person != null && person.meal().isEmpty() && person.production().isEmpty() && person.rest().isEmpty();
     }
-    private static Optional<HouseholdSleep> sleeping(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+    private static Optional<HouseholdRest> sleeping(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var person = householdPerson(addresses, grant);
-        return person == null ? Optional.empty() : person.sleep().filter(sleep -> sleep.admission().successor().equals(grant.execution()));
+        return person == null ? Optional.empty() : person.rest().filter(sleep -> sleep.admission().successor().equals(grant.execution()));
     }
     private static boolean sleepSaved(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) { return sleeping(addresses, grant).isPresent(); }
     private static boolean sleepDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
-        return sleeping(addresses, grant).filter(HouseholdSleep::bedSettled).isPresent();
+        return sleeping(addresses, grant).filter(HouseholdRest::seatSettled).isPresent();
     }
     /** Somebody walking to bed steps aside for others; a sleeper does not. */
     private static boolean sleepCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
-        return sleeping(addresses, grant).filter(sleep -> sleep.bedSettled() && !sleep.asleep()).isPresent();
+        return sleeping(addresses, grant).filter(sleep -> sleep.seatSettled() && !sleep.settled()).isPresent();
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> sleep(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
-        var sleep = sleeping(addresses, grant).filter(value -> !value.asleep()).orElse(null); if (sleep == null) return Optional.empty();
-        var profile = authority.profile().orElseThrow(); var place = sleep.bed().map(SeatUse::place);
+        var sleep = sleeping(addresses, grant).filter(value -> !value.settled()).orElse(null); if (sleep == null) return Optional.empty();
+        var profile = authority.profile().orElseThrow(); var place = sleep.seat().map(SeatUse::place);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), profile, LocomotionMode.WALK).blocksPerTick()));
-        return SettlementSleepReview.movement(sleep).map(order -> new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+        return SettlementRestReview.movement(sleep).map(order -> new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, profile.settlementId(), body.location().supportingSurface()));
             place.ifPresent(value -> passages.addAll(io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.passages(geometry, value)));
             return PedestrianLocalDeparture.forOwnedResident(geometry, profile, ActorActuationFacts.owned(body.owner(), body.location(),
@@ -162,7 +164,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     }
     @Override public Optional<FrontierV3OwnedBodyTravel.Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry) {
         var grant = authority.current().orElse(null); if (grant == null || !authority.permitsActuation(grant.execution())) return Optional.empty();
-        return require(grant.execution().activityKind()).goal().read(this, authority, body, geometry, grant);
+        return require(grant).goal().read(this, authority, body, geometry, grant);
     }
     private static boolean personalDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var handle = addresses.behaviours().get(grant.controller().subject());
@@ -179,7 +181,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (grant.controller().kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) {
             var person = householdPerson(addresses, grant);
             return person == null ? Optional.empty() : person.meal().filter(meal -> meal.activity().executionId().equals(grant.execution())).flatMap(SettlementActivityState.Meal::seat)
-                    .or(() -> sleeping(addresses, grant).flatMap(HouseholdSleep::bed));
+                    .or(() -> sleeping(addresses, grant).flatMap(HouseholdRest::seat));
         }
         if (grant.controller().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR) return Optional.empty();
         var handle = addresses.behaviours().get(grant.controller().subject());
@@ -591,7 +593,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var actor = authority.owner().subject();
         if (addresses == null) return FrontierV3NativeEffect.Admission.waiting("RESOURCE_OWNER_BINDINGS");
         if (java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())
-                .anyMatch(grant -> !require(grant.execution().activityKind()).birth().test(addresses, grant)))
+                .anyMatch(grant -> !require(grant).birth().test(addresses, grant)))
             return FrontierV3NativeEffect.Admission.waiting("ACTIVITY_RESOURCE_CHECKPOINT");
         var equipment = addresses.actorEquipment(actor);
         if (equipment.stream().anyMatch(item -> item.failed())) throw new IllegalStateException("birth exact-resource owner failed");
@@ -648,7 +650,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         // Suspended work retains its resource obligations while another activity
         // owns the body. Dispatch by those exact grants, never assignment discovery.
         if (java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())
-                .anyMatch(grant -> !require(grant.execution().activityKind()).departure().test(addresses, grant))) return false;
+                .anyMatch(grant -> !require(grant).departure().test(addresses, grant))) return false;
         if (addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed() || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);if(carried.isEmpty())return false;
         var expected=new LinkedHashMap<>(carried.orElseThrow());

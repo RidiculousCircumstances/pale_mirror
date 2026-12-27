@@ -42,6 +42,23 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, int du
         var now = fatigue.through(tick, rules);
         return now.full(rules) || at(tick) == Hours.DUTY && now.level(rules) == ResidentFatigue.Level.RESTED;
     }
+    /** True when this awake person should take time off: before anything new once it is needed, sooner while there is nothing to do. Never on duty. */
+    public boolean wantsLeisure(ResidentRecreation recreation, boolean idle, RestRules rules, long tick) {
+        return recreation.mode() == ResidentRecreation.Mode.BUSY && at(tick) != Hours.DUTY
+                && recreation.through(tick, rules.leisure()).units() < (idle ? rules.leisure().welcomeBelowUnits() : rules.leisure().neededBelowUnits());
+    }
+    /** Time off ends when the person has had enough of it, or a watch begins. */
+    public boolean leisureOver(ResidentRecreation recreation, RestRules rules, long tick) {
+        return recreation.through(tick, rules.leisure()).full(rules.leisure()) || at(tick) == Hours.DUTY;
+    }
+    /** The next instant the leisure answers can change if nobody interferes. */
+    public long nextChange(ResidentRecreation recreation, RestRules rules, long tick) {
+        var leisure = rules.leisure(); long next = dutyTicks == 0 ? Long.MAX_VALUE : Math.min(boundary(tick, dutyStart), boundary(tick, dutyStart + dutyTicks));
+        if (recreation.mode() == ResidentRecreation.Mode.AT_LEISURE) next = Math.min(next, recreation.fullTick(leisure));
+        else if (recreation.mode() == ResidentRecreation.Mode.BUSY) for (int amount : new int[] {leisure.welcomeBelowUnits(), leisure.neededBelowUnits()})
+            if (recreation.through(tick, leisure).units() >= amount) next = Math.min(next, recreation.tickBelow(amount, leisure));
+        return Math.max(Math.addExact(tick, 1), next);
+    }
     /** The next instant either answer can change if nobody interferes. */
     public long nextChange(ResidentFatigue fatigue, RestRules rules, long tick) {
         long next = Math.min(boundary(tick, sleepStart), boundary(tick, sleepStart + sleepTicks));
