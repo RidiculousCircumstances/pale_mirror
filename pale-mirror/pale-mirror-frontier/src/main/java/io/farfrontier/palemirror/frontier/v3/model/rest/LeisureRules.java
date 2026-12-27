@@ -8,8 +8,8 @@ public record LeisureRules(int capacityUnits, int awakeTicksPerUnit, int leisure
                 || welcomeBelowUnits < neededBelowUnits || welcomeBelowUnits > capacityUnits || idleTicks < 1 || companyLimit < 1 || companyLimit > 16)
             throw new IllegalArgumentException("invalid leisure balance");
     }
-    /** About two and a half hours off in a waking day, taken in one or two parts. Somebody without work takes them sooner. */
-    public static LeisureRules initial() { return new LeisureRules(1_000, 20, 3, 500, 800, 400, 5); }
+    /** About two and a half hours off in a waking day, taken in one or two parts. Somebody without work takes them sooner, but not for a few minutes on a bench. */
+    public static LeisureRules initial() { return new LeisureRules(1_000, 20, 3, 500, 650, 400, 5); }
     public String canonicalText() {
         return capacityUnits + ":" + awakeTicksPerUnit + ":" + leisureTicksPerUnit + ":" + neededBelowUnits + ":" + welcomeBelowUnits + ":" + idleTicks + ":" + companyLimit;
     }

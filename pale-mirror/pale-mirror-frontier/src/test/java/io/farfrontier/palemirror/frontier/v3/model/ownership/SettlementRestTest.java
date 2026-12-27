@@ -132,7 +132,7 @@ class SettlementRestTest {
         assertTrue(free.person().fatigue().orElseThrow().through(enough + 10, REST).restUnits() < 750, "time off is not sleep");
     }
     @Test void whoeverHasNothingToDoTakesTimeOffSooner() {
-        var free = new Night(BEDS.getFirst().approach()); long early = 4_020; free.leisure = Optional.of(new LeisurePlaces.Choice(Optional.empty(), BEDS.getFirst().approach()));
+        var free = new Night(BEDS.getFirst().approach()); long early = 7_020; free.leisure = Optional.of(new LeisurePlaces.Choice(Optional.empty(), BEDS.getFirst().approach()));
         assertFalse(free.step(early)); free.idle = true; assertFalse(free.step(early - 1)); assertTrue(free.step(early));
     }
     @Test void peopleGatherButNeverShareASpot() {
