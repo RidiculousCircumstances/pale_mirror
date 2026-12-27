@@ -13,7 +13,7 @@ import java.util.*;
 /** Main-thread-only native graph work. Fair short slices share one soft budget per level turn.
  * No evaluator, collision cache, live level or entity reference survives a slice. */
 final class FrontierV3NativePathPreparations {
-    private static final int MAX_QUERIES = 256, MAX_PER_BODY = 8, EXPANSIONS_PER_SLICE = 8;
+    private static final int MAX_QUERIES = 256, MAX_PER_BODY = 8, EXPANSIONS_PER_SLICE = 8, SLICES_PER_REGION = 16;
     private static final Map<Mob, Map<Key, Task>> TASKS = new WeakHashMap<>();
     private static final Map<ServerLevel, Turn> TURNS = new WeakHashMap<>();
     private static final boolean TRACE_RETIREMENT = Boolean.getBoolean("pale_mirror.debug.native_path_continuations");
@@ -125,26 +125,30 @@ final class FrontierV3NativePathPreparations {
             task.queued = false; var body = task.actor.get();
             if (!task.current(body, level)) { task.retire(); continue; }
             task.lastStepAt = level.getGameTime(); task.slices++;
-            try { step(level, body, task); }
+            try { step(level, body, task, budget); }
             catch (RuntimeException failed) { task.failure = failed.getClass().getName(); throw failed; }
             if (!task.search.finished()) { turn.add(task); task.queued = true; }
             else task.notifyReady();
         }
     }
-    private static void step(ServerLevel level, Mob body, Task task) {
+    /** Collecting the surroundings costs far more than one slice, so a query keeps them for a few slices while the turn has time. */
+    private static void step(ServerLevel level, Mob body, Task task, FrontierV3PhysicalTransitionBudget budget) {
         var key = task.key;
         var clearance = new FrontierV3PathClearance.Query(level, body, key.profile().map(UnitNavigationProfile::operatesPassages).orElse(false));
         var evaluator = FrontierV3PedestrianTraffic.evaluator(level, body, key.scope(), key.obstacles(), key.profile(), key.traversal(), clearance);
         var origin = BlockPos.containing(task.origin); int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES;
         evaluator.prepare(new PathNavigationRegion(level, origin.offset(-radius,-radius,-radius), origin.offset(radius,radius,radius)), body);
         try {
-            task.search.advance(new FrontierV3NativePathSearch.Graph() {
+            var graph = new FrontierV3NativePathSearch.Graph() {
                 public Node start() { return evaluator.getStart(); }
                 public List<Node> neighbours(Node from) {
                     var values = new Node[32]; int count = evaluator.getNeighbors(values, from);
                     return Arrays.asList(Arrays.copyOf(values, count));
                 }
-            }, EXPANSIONS_PER_SLICE);
+            };
+            int slice = 0;
+            do task.search.advance(graph, EXPANSIONS_PER_SLICE);
+            while (!task.search.finished() && ++slice < SLICES_PER_REGION && budget.tryStart());
         } finally { evaluator.done(); }
     }
     static void completed(Mob actor, BlockPos target, Purpose purpose) {
