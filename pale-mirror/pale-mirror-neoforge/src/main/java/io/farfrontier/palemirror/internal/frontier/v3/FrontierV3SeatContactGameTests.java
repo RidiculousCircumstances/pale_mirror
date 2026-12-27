@@ -269,6 +269,20 @@ public final class FrontierV3SeatContactGameTests {
         });
     }
 
+    @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 100)
+    public static void managedResidentNeverTramplesTheBedItStepsDownOnto(GameTestHelper helper) {
+        var fixture = chair(helper, false); var level = helper.getLevel();
+        var bed = helper.absolutePos(new BlockPos(4, 30, 4)); var farmland = Blocks.FARMLAND.defaultBlockState();
+        level.setBlock(bed, farmland, 3);
+        farmland.getBlock().fallOn(level, farmland, bed, fixture.actor(), 3.0F);
+        helper.assertTrue(level.getBlockState(bed).is(Blocks.FARMLAND), "a managed resident keeps the bed it lands on");
+        var stranger = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(8, 31, 8));
+        farmland.getBlock().fallOn(level, farmland, bed, stranger, 3.0F);
+        helper.assertTrue(level.getBlockState(bed).is(Blocks.DIRT), "an ordinary villager still tramples it");
+        helper.succeed();
+    }
+
     private record Chair(net.minecraft.world.entity.npc.Villager actor, SeatPlace place, BlockPos chair, WorldId world, ActorActuationId authority) {}
     private static Chair chair(GameTestHelper helper, boolean mounted) {
         var level = helper.getLevel();

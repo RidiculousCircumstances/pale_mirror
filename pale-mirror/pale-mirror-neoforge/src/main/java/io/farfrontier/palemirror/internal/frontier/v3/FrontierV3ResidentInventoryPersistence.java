@@ -12,13 +12,8 @@ public final class FrontierV3ResidentInventoryPersistence {
     private static final int FORMAT = 1;
     private FrontierV3ResidentInventoryPersistence() { }
 
-    /** Any trace of a carrier declaration makes the body's items ours to account for. */
-    public static boolean declared(net.minecraft.world.entity.Entity body) {
-        return FrontierV3ActorCarrierComposition.hasDeclarationMetadata(body.getPersistentData());
-    }
-
     private static boolean managed(AbstractVillager body) {
-        if (!declared(body)) return false;
+        if (!FrontierV3ActorCarrierComposition.hasDeclarationMetadata(body.getPersistentData())) return false;
         if (FrontierV3ActorCarrierComposition.declaredBy(body)
                 .or(() -> FrontierV3ActorCarrierComposition.declaredByUnloading(body)).isEmpty())
             throw new IllegalArgumentException("indexed pockets require a complete physical carrier declaration: " + body.getUUID());
