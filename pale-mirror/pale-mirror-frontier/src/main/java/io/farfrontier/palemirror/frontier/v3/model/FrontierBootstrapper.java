@@ -107,7 +107,8 @@ public final class FrontierBootstrapper {
         var requests = program.requests();
         var anchor=new BlockPosition(horizontalAnchor.x(),terrain.supportYAt(horizontalAnchor.x(),horizontalAnchor.z()),horizontalAnchor.z());
         var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests,ruleset.genesis().streetExtent(),
-                IndependentSettlementProfiles.declarationHome(ruleset,settlementId)));
+                IndependentSettlementProfiles.declarationHome(ruleset,settlementId),
+                ruleset.labour().commonWork().map(work->new FarmsteadPlanner.Rules(work,residents,ruleset.fields().rainfed()))));
         SettlementLayoutValidation.validate(planned,terrain,ruleset.worldLayout().bounds());
         if(!planned.layout().settlementId().equals(settlementId))throw new IllegalArgumentException("retained layout belongs to another settlement");
         int capacity=planned.buildings().stream().filter(b->b.kind()==StructureKind.HOUSING).mapToInt(b->b.definition().beds().size()).sum();

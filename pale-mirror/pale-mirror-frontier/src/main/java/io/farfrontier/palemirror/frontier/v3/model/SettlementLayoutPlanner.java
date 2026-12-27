@@ -23,7 +23,7 @@ public final class SettlementLayoutPlanner {
             BlockPosition center,
             TerrainSurfacePlan terrain,
             WorldBounds bounds,
-            List<Request> requests,int streetExtent,SubjectId declarationHome) {
+            List<Request> requests,int streetExtent,SubjectId declarationHome,Optional<FarmsteadPlanner.Rules> farmstead) {
         private Input {
             requests = List.copyOf(requests);
         }
@@ -47,9 +47,13 @@ public final class SettlementLayoutPlanner {
     }
     public static Result plan(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
             TerrainSurfacePlan terrain,WorldBounds world,List<Request> requests,int streetExtent,SubjectId declarationHome) {
+        return plan(seed,settlementId,style,center,terrain,world,requests,streetExtent,declarationHome,Optional.empty());
+    }
+    static Result plan(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,TerrainSurfacePlan terrain,WorldBounds world,
+            List<Request> requests,int streetExtent,SubjectId declarationHome,Optional<FarmsteadPlanner.Rules> farmstead) {
         if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
-        return PLANS.get(new Input(seed,settlementId,style,center,terrain,world,requests,streetExtent,declarationHome),
-                ()->compile(seed,settlementId,style,center,SettlementLayoutTerrain.observed(terrain),world,requests,streetExtent,declarationHome));
+        return PLANS.get(new Input(seed,settlementId,style,center,terrain,world,requests,streetExtent,declarationHome,farmstead),
+                ()->compile(seed,settlementId,style,center,SettlementLayoutTerrain.observed(terrain),world,requests,streetExtent,declarationHome,farmstead));
     }
 
     /** Advisory only. Same content/plot/frontage algorithm, supplied with explicitly estimated geometry. */
@@ -60,7 +64,7 @@ public final class SettlementLayoutPlanner {
     public static Result forecast(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
             BuildingSiteSurvey estimated,WorldBounds world,List<Request> requests,int streetExtent,SubjectId declarationHome) {
         if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
-        return compile(seed,settlementId,style,center,SettlementLayoutTerrain.estimated(estimated),world,List.copyOf(requests),streetExtent,declarationHome);
+        return compile(seed,settlementId,style,center,SettlementLayoutTerrain.estimated(estimated),world,List.copyOf(requests),streetExtent,declarationHome,Optional.empty());
     }
 
     private static Result compile(
@@ -70,7 +74,7 @@ public final class SettlementLayoutPlanner {
             BlockPosition center,
             SettlementLayoutTerrain terrain,
             WorldBounds world,
-            List<Request> requests,int streetExtent,SubjectId declarationHome) {
+            List<Request> requests,int streetExtent,SubjectId declarationHome,Optional<FarmsteadPlanner.Rules> farmstead) {
         var policy = SettlementLayoutRules.standard();
         int variation = Math.floorMod(Objects.hash(seed, declarationHome), 3);
         String scheme = List.of("crossroads", "spine", "courtyards").get(variation);
@@ -139,7 +143,12 @@ public final class SettlementLayoutPlanner {
                         .thenComparingInt(TerrainColumn::z));
         var buildings = new ArrayList<SettlementStructure>();
         var plots = new LinkedHashMap<SettlementLayout.PlotId, SettlementLayout.Plot>();
+        // The farm is placed last: only then is it known where the town ends.
+        if (farmstead.isPresent()) requests = java.util.stream.Stream.concat(requests.stream().filter(value -> value.function() != StructureKind.FARM),
+                requests.stream().filter(value -> value.function() == StructureKind.FARM)).toList();
         for (var request : requests) {
+            if (farmstead.isPresent() && request.function() == StructureKind.FARM
+                    && placeFarm(request, settlementId, center, terrain, world, farmstead.orElseThrow(), buildings, plots, road)) continue;
             SettlementStructure chosen = null;
             SurfaceAnchor access = null;
             BuildingVolume parcel = null;
@@ -236,6 +245,46 @@ public final class SettlementLayoutPlanner {
                         buildings,
                         new SettlementLayout(settlementId, 1, scheme, style, plots, road, fronts)),
                 terrain);
+    }
+
+    /** Take the cheapest place where the building fits and a walkable track joins its door to the streets. */
+    private static boolean placeFarm(Request request, SubjectId settlementId, BlockPosition center, SettlementLayoutTerrain terrain, WorldBounds world,
+            FarmsteadPlanner.Rules rules, List<SettlementStructure> buildings, Map<SettlementLayout.PlotId, SettlementLayout.Plot> plots, Set<BlockPosition> road) {
+        var planner = new FarmsteadPlanner(terrain, plots.values().stream().map(SettlementLayout.Plot::bounds).toList(), center, rules);
+        var def = BuildingCatalog.standard().require(request.content(), request.function());
+        var streets = Set.copyOf(road);
+        for (var place : planner.places()) {
+            var facings = Arrays.stream(FacilityFacing.values()).sorted(Comparator.comparingInt((FacilityFacing facing) ->
+                    facing.x() * (place.x() - center.x()) + facing.z() * (place.z() - center.z())).thenComparing(Comparator.naturalOrder())).toList();
+            for (var facing : facings) {
+                var anchor = BuildingSitePlanner.knownAnchor(terrain.survey(), def, place.x(), place.z(), facing);
+                if (anchor.isEmpty()) continue;
+                var candidate = new SettlementStructure(request.buildingId(), settlementId, request.function(), anchor.orElseThrow(), facing, request.content());
+                var bounds = candidate.placement().volume(def.parcel());
+                if (!world.contains(bounds.min()) || !world.contains(bounds.max().offset(-1, 0, -1)) || !planner.outside(bounds)
+                        || streets.stream().anyMatch(p -> p.x() >= bounds.min().x() && p.x() < bounds.max().x()
+                                && p.z() >= bounds.min().z() && p.z() < bounds.max().z())) continue;
+                try {
+                    if (!levelFootprint(terrain, candidate)) continue;
+                    var door = candidate.placement().support(def.primaryEntranceDefinition().supports().getFirst());
+                    var trail = planner.trail(door.support(), streets);
+                    if (trail.isEmpty()) continue;
+                    var frontage = new LinkedHashSet<>(frontageCells(candidate, door, terrain));
+                    var columns = frontage.stream().map(p -> new TerrainColumn(p.x(), p.z())).collect(java.util.stream.Collectors.toSet());
+                    trail.orElseThrow().stream().filter(p -> !columns.contains(new TerrainColumn(p.x(), p.z()))).forEach(frontage::add);
+                    var candidates = new ArrayList<>(buildings); candidates.add(candidate);
+                    var checked = new LinkedHashSet<BlockPosition>();
+                    for (var point : frontage) addConnector(checked, candidates, candidate, point);
+                    var proposal = new LinkedHashSet<>(road); proposal.addAll(frontage);
+                    if (!new SettlementPavingGeometry(terrain, world, candidates, proposal).joins(frontage, streets)) continue;
+                    var id = new SettlementLayout.PlotId("plot:" + request.buildingId().value().replace(':', '-'));
+                    plots.put(id, new SettlementLayout.Plot(id, request.buildingId(), bounds, door));
+                    buildings.add(candidate); road.addAll(frontage);
+                    return true;
+                } catch (IllegalArgumentException unsuitable) { /* The next place may be drier, flatter or better connected. */ }
+            }
+        }
+        return false;
     }
 
     public static Result connect(Result plan, TerrainSurfacePlan terrain) {

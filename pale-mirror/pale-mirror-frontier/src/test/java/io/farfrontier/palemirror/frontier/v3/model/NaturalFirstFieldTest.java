@@ -141,11 +141,24 @@ class NaturalFirstFieldTest {
         assertTrue(home.structures().stream().filter(building -> building.kind() != StructureKind.FARM)
                 .anyMatch(building -> building.placement().volume(building.definition().parcel()).min().x() - 8 == town.minX()));
     }
+    @Test void aNewFarmIsFoundedByItsFieldsWithATrackToTheStreets() {
+        for (var home : orderedTowns().bootstrap().settlements()) {
+            var town = territory(home); var farm = home.structures().stream().filter(building -> building.kind() == StructureKind.FARM).findFirst().orElseThrow();
+            var box = farm.placement().volume(farm.definition().parcel());
+            assertTrue(box.max().x() <= town.minX() || box.min().x() > town.maxX() || box.max().z() <= town.minZ() || box.min().z() > town.maxZ(), box.toString());
+            // Admission itself proves that every paved cell, the farm door included, joins one walkable network.
+            assertTrue(home.layout().paving().contains(farm.placement().support(farm.definition().primaryEntranceDefinition().supports().getFirst()).support()));
+        }
+    }
     @Test void fieldsAreOpenedOutsideTheTown() {
         var state = orderedTowns(); var home = state.bootstrap().settlements().getFirst(); var town = territory(home);
         var input = new FieldDevelopmentLand.Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state));
         var survey = FieldDevelopmentLand.survey(input, home.id(), List.of(), 64);
-        assertEquals(64, survey.cells().size(), survey.searchObservation().checks().toString());
+        assertEquals(64, survey.cells().size(), survey.searchObservation().toString());
+        var yard = home.structures().stream().filter(building -> building.kind() == StructureKind.FARM)
+                .map(farm -> farm.placement().volume(farm.definition().parcel())).findFirst().orElseThrow();
+        assertTrue(survey.cells().stream().noneMatch(cell -> cell.support().x() >= yard.min().x() && cell.support().x() < yard.max().x()
+                && cell.support().z() >= yard.min().z() && cell.support().z() < yard.max().z()), "the farm yard is not a field");
         assertTrue(survey.cells().stream().noneMatch(cell -> town.contains(cell.support().x(), cell.support().z())));
         assertFalse(survey.searchObservation().checks().containsKey("TOWN_GROUND_OPENED"));
     }

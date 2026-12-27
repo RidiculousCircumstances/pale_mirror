@@ -62,11 +62,35 @@ final class SettlementPackage {
         var state = new SettlementFoundation(StoppedGenesis.read(input));
         if (!before.equals(ScenarioRun.sha(contents(input, LIMIT))))
             throw new IllegalArgumentException("changed terrain proof");
+        return seal(state, options.get("producer"), before, options.get("out"), out);
+    }
+
+    /** Found the same place anew under rules that lay the town out differently. The survey is the sealed one, so no
+     * world is generated; trees under the new buildings are gone, those once cut for the old ones stay gone. */
+    static int refound(Map<String, String> options, PrintStream out) throws IOException {
+        if (!options.keySet().equals(Set.of("from", "rules", "producer", "out")))
+            throw new IllegalArgumentException("refound requires --from FOUNDATION --rules PROFILE --producer REVISION --out DIR");
+        var root = Path.of(options.get("from")); var sealed = open(root); var world = sealed.world;
+        var receipt = JsonParser.parseString(Files.readString(root.resolve("manifest.json"))).getAsJsonObject().get("receiptSha256").getAsString();
+        var founded = FrontierBootstrapper.create(world.worldId(), world.seed(), FrontierRulesets.installed(options.get("rules")), world.terrain());
+        var built = FrontierGrayboxPlan.compileInitialSettlementFabric(founded).cells().keySet();
+        var regions = new HashMap<io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion,
+                Map<io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId, io.farfrontier.palemirror.frontier.v3.model.forestry.ForestTree>>();
+        sealed.image.forest().regions().forEach((region, trees) -> {
+            var standing = new HashMap<>(trees);
+            standing.values().removeIf(tree -> java.util.stream.IntStream.range(0, tree.declaration().logs().size())
+                    .anyMatch(log -> built.contains(tree.declaration().logs().position(tree.declaration().origin(), log))));
+            if (!standing.isEmpty()) regions.put(region, standing);
+        });
+        var state = new SettlementFoundation(new FrontierGenesisCodec.Image(founded, new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState(regions)));
+        return seal(state, options.get("producer"), receipt, options.get("out"), out);
+    }
+
+    private static int seal(SettlementFoundation state, String source, String before, String destination, PrintStream out) throws IOException {
         var binary = FrontierGenesisCodec.encode(state.image);
         var opening = encode(state.declaration());
-        var source = options.get("producer");
         var descriptor = header(state, source, before, binary, opening);
-        var target = Path.of(options.get("out")).toAbsolutePath().normalize();
+        var target = Path.of(destination).toAbsolutePath().normalize();
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("foundation already exists");
         ScenarioRun.checkTarget(target);
         var temporary = Files.createTempDirectory(target.getParent(), ".settlement-");

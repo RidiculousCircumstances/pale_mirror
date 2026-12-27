@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 class WorkBoardTest {
     private static final WorkRules RULES = new WorkRules(1_000, 24_000, 16, 8, 4,
-            new io.farfrontier.palemirror.frontier.v3.model.land.LandPlots.Rules(8, 1, 500, 250), 8);
+            new io.farfrontier.palemirror.frontier.v3.model.land.LandPlots.Rules(8, 1, 500, 250), 8, 160);
     private static final WorkOffer.Tool HOE = new WorkOffer.Tool("hoe", at(0));
 
     private static SurfaceAnchor at(int x) { return new SurfaceAnchor(new BlockPosition(x, 64, 0)); }

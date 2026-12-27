@@ -355,6 +355,8 @@ public final class FieldDevelopmentLand {
         private boolean plotted;
         /** Husbandry stays outside the towns. Their ground is opened only when nothing else can be reached. */
         private List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> towns;
+        /** Farm parcels: a yard is walked and loaded in, whether or not anything is built on it. Never ploughed. */
+        private final List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> yards;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
@@ -369,6 +371,9 @@ public final class FieldDevelopmentLand {
             share = work.map(value -> value.fieldShare()).orElse(1);
             towns = search.extended() ? work.stream().flatMap(value -> state.bootstrap().settlements().stream()
                     .map(town -> io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory.of(town, value.townMargin()))).toList() : List.of();
+            yards = towns.isEmpty() ? List.of() : state.bootstrap().settlements().stream().flatMap(town -> town.structures().stream())
+                    .filter(building -> building.kind() == StructureKind.FARM).map(farm -> io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory
+                            .around(List.of(farm.placement().volume(farm.definition().parcel())), 1)).toList();
             worked = plots.isEmpty() ? List.of() : state.resourceSites().siteIdsIn(home).stream().sorted()
                     .flatMap(id -> state.resourceSites().cycle(id).layout().cells().stream()).map(ResourceFieldLayout.Cell::workstation).toList();
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();
@@ -550,6 +555,10 @@ public final class FieldDevelopmentLand {
         private Optional<FieldDevelopmentCell> candidateInParcel(SurfaceAnchor surface) {
             if (!search.permits(surface.support().offset(0, 1, 0))) {
                 checks.merge("OUTSIDE_AVAILABLE_PARCEL", 1L, Long::sum);
+                return Optional.empty();
+            }
+            if (yards.stream().anyMatch(yard -> yard.contains(surface.x(), surface.z()))) {
+                checks.merge("FARM_YARD", 1L, Long::sum);
                 return Optional.empty();
             }
             if (towns.stream().anyMatch(town -> town.contains(surface.x(), surface.z()))) {

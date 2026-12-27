@@ -4,12 +4,12 @@ import io.farfrontier.palemirror.frontier.v3.model.land.LandPlots;
 
 /** Balance of the common choice: how close a date makes work urgent, how long reserve work may wait,
  * how many field cells one farmer reserves at a time, how much a necessary trip to a station
- * brings along, in what plots new land is opened, and how far around its buildings a town keeps the ground
- * free of husbandry. */
-public record WorkRules(long urgentTicks, long patienceTicks, int fieldShare, int tripLoad, int tripDeliveries, LandPlots.Rules plots, int townMargin) {
+ * brings along, in what plots new land is opened, how far around its buildings a town keeps the ground
+ * free of husbandry, and how far from its centre a new farm may be founded. */
+public record WorkRules(long urgentTicks, long patienceTicks, int fieldShare, int tripLoad, int tripDeliveries, LandPlots.Rules plots, int townMargin, int farmReach) {
     public WorkRules {
         java.util.Objects.requireNonNull(plots);
-        if (urgentTicks < 0 || patienceTicks < 1 || fieldShare < 1 || tripLoad < 1 || tripLoad > 64 || tripDeliveries < 1 || tripDeliveries > 4 || townMargin < 0 || townMargin > 64) throw new IllegalArgumentException("invalid work choice rules");
+        if (urgentTicks < 0 || patienceTicks < 1 || fieldShare < 1 || tripLoad < 1 || tripLoad > 64 || tripDeliveries < 1 || tripDeliveries > 4 || townMargin < 0 || townMargin > 64 || farmReach < 64 || farmReach > 256) throw new IllegalArgumentException("invalid work choice rules");
     }
-    public String canonicalText() { return "commonWork=" + urgentTicks + ":" + patienceTicks + ":" + fieldShare + ":" + tripLoad + ":" + tripDeliveries + ":" + plots.canonicalText() + ":town=" + townMargin; }
+    public String canonicalText() { return "commonWork=" + urgentTicks + ":" + patienceTicks + ":" + fieldShare + ":" + tripLoad + ":" + tripDeliveries + ":" + plots.canonicalText() + ":town=" + townMargin + ":farm=" + farmReach; }
 }

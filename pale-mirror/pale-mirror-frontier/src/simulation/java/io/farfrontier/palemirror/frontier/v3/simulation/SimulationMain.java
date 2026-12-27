@@ -26,6 +26,7 @@ public final class SimulationMain {
                     throw new IllegalArgumentException("invalid or repeated option: " + args[i]);
             }
             if (args[0].equals("foundation")) return SettlementPackage.create(options, out);
+            if (args[0].equals("refound")) return SettlementPackage.refound(options, out);
             if (args[0].equals("batch")) return PairedExperiment.execute(options, out);
             if (args[0].equals("compare")) return ExperimentComparison.compare(options, out);
             if (args[0].equals("inspect")) return OwnerArchive.inspect(options, out);
