@@ -3265,6 +3265,62 @@ class OwnedProductionDemandTest {
         assertEquals(3, carried.get("filled 3"), carried::toString);
     }
 
+    /** Orders were recalled whenever the stock passed the mark that merely starts a refill, then issued again. */
+    @Test void aBegunRefillIsCarriedToItsTargetPastTheReorderMark() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var oven = station("begun_refill", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var remaining = new TreeMap<String, Long>();
+        for (var profile : List.of("r14", "r15")) for (int bread : new int[] {0, 30, 40}) {
+            var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-" + profile);
+            var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+            java.util.function.IntFunction<OwnedProductionDemand.Input> at = held -> {
+                var goods = new TreeMap<>(Map.of("minecraft:wheat", 120, "minecraft:coal", 40));
+                if (held > 0) goods.put(FoodCatalog.BREAD, held);
+                var stock = batchStock(goods);
+                return new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), List.of(), List.of(), household,
+                        List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 40L), List.of(), 0, new SupplyPlanningWindow(24000));
+            };
+            var proposal = OwnedProductionDemand.calculateDomestic(at.apply(0), SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            assertTrue(proposal.supply().require(FoodCatalog.BREAD).production() > 10, () -> diagnostic(proposal));
+            remaining.put(profile + " " + bread, OwnedProductionDemand.projectExecution(at.apply(bread), proposal, Map.of(),
+                    OwnedProductionDemand.TimedSupply.EMPTY).demand().supply().require(FoodCatalog.BREAD).production());
+        }
+        assertEquals(remaining.get("r14 0"), remaining.get("r15 0"), remaining::toString);
+        assertEquals(0L, remaining.get("r14 30"), remaining::toString);
+        assertEquals(10L, remaining.get("r15 30"), remaining::toString);
+        assertEquals(0L, remaining.get("r15 40"), "a full reserve needs nothing more");
+    }
+
+    @Test void aBegunOrderIsFinishedAfterASmallShiftOfTheForecast() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var kept = new TreeMap<String, Boolean>();
+        for (var profile : List.of("r14", "r15")) for (var next : List.of("nothing", "other work")) {
+            var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-" + profile);
+            var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+            var oven = station("begun_order", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING);
+            var held = batchStock(Map.of("minecraft:oak_log", 12, "minecraft:coal", 8, "minecraft:raw_iron", 4));
+            java.util.function.BiFunction<ResourceStockState, Map<String, Long>, OwnedProductionDemand.Input> at = (stock, wanted) ->
+                    new OwnedProductionDemand.Input(rules, HOME, stock, held.stores(), List.of(), List.of(), household,
+                            List.of(oven), List.of(worker), wanted, List.of(), 0, new SupplyPlanningWindow(24000));
+            var demand = OwnedProductionDemand.calculateDomestic(at.apply(held.stock(), Map.of("minecraft:charcoal", 4L)),
+                    SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var economy = guardEconomy(0);
+            var plan = SettlementProductionPlanning.choose(rules, economy, held.stock(), held.stores(), List.of(), List.of(worker), household,
+                    List.of(oven), List.of(), demand, 0);
+            var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow(() -> new AssertionError(diagnostic(demand)));
+            var stock = held.stock().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            var begun = oven.prepared(order).apply(oven);
+            // The next forecast was completed without this order: it wants nothing here, or another recipe that is ready.
+            var later = OwnedProductionDemand.calculateDomestic(at.apply(held.stock(), next.equals("nothing") ? Map.of() : Map.of("minecraft:iron_ingot", 1L)),
+                    SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var again = SettlementProductionPlanning.choose(rules, economy, stock, held.stores(), List.of(), List.of(worker), household,
+                    List.of(begun), List.of(), later, 0);
+            kept.put(profile + " " + next, again.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent());
+        }
+        assertEquals(Map.of("r14 nothing", false, "r14 other work", false, "r15 nothing", true, "r15 other work", false), kept);
+    }
+
     @Test void aFuelTripToAnotherHearthLeavesHalfOfTheFreeFuelToTheOvens() {
         var filling = FrontierRulesets.withStationFuelLot(RULES, "test-hearth-lot", 8);
         var sharing = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15");

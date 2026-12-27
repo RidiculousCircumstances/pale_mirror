@@ -123,8 +123,8 @@ public final class SettlementProductionPlanning {
                     // machine work and exact-item maintenance close separately.
                     .filter(order -> {
                         if (execution.continuing().contains(order.output()) || retainOrder(state, order, demand, stock)) return true;
-                        if (!stillWanted(rules, state, order, demand, remaining)) return false;
-                        carried.add(order.output()); return true;
+                        if (stillWanted(rules, state, order, demand, remaining)) { carried.add(order.output()); return true; }
+                        return finishesBegun(rules, state, order, demand);
                     })
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
@@ -179,6 +179,10 @@ public final class SettlementProductionPlanning {
                         .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
                         .thenComparing(step -> step.id().value())).toList();
         var allocation = new SettlementWorkAllocation(stock, warehouses, managed, demand.workplaces(), execution.completionFuels());
+        var feedstock = new HashSet<String>();
+        demand.chain().forEach(process -> feedstock.addAll(process.inputs().keySet()));
+        demand.workplaces().forEach(workplace -> feedstock.addAll(workplace.materials().keySet()));
+        if (rules.labour().commonWork().isPresent()) allocation.burnStored(feedstock);
         allocation.retainPickups(candidates, commitments);
         var ready = new HashSet<SubjectId>();
         var staged = new HashSet<SubjectId>();
@@ -266,9 +270,6 @@ public final class SettlementProductionPlanning {
                 : allocation.fillInputTrip(step, work.tripLoad(), finalSteps, stationStates, couriers)));
         int fuelLot = rules.goodsTrade().supplyPlanning().stationFuelLot();
         if (fuelLot > 0) {
-            var feedstock = new HashSet<String>();
-            demand.chain().forEach(process -> feedstock.addAll(process.inputs().keySet()));
-            demand.workplaces().forEach(workplace -> feedstock.addAll(workplace.materials().keySet()));
             finalSteps.stream().filter(step -> ready.contains(step.id()) && step.recipe().equals(BakeryRecipes.BREAD))
                     .forEach(step -> allocation.fillFuelTrip(step, fuelLot, 1, feedstock, finalSteps, stationStates, couriers));
             // The other hearths come after the ovens and leave half of the free fuel in the store.
@@ -337,6 +338,19 @@ public final class SettlementProductionPlanning {
                 || station.supply().filter(order::equals).isEmpty() || remaining.getOrDefault(order.recipe().value(), 0L) < 1) return false;
         var here = demand.workplaces().stream().filter(work -> work.station().equals(station.station().id())).toList();
         return here.isEmpty() || here.stream().anyMatch(work -> work.recipe().equals(order.recipe().value()));
+    }
+
+    /** A small shift of the forecast is no reason to undo goods already on their way. The begun order keeps its place
+     * until this workplace has other work it can start now. It is served last, so the chosen chain
+     * takes its materials first, and an order left without materials is still released. */
+    private static boolean finishesBegun(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
+            OwnedProductionDemand.Result demand) {
+        if (rules.labour().commonWork().isEmpty() || order.maintenance().isPresent() || station.supply().filter(order::equals).isEmpty()
+                || !(rules.production().require(order.recipe()).outcome() instanceof ProductionRecipeOutcome.Fungible)) return false;
+        var here = demand.workplaces().stream().filter(work -> work.station().equals(station.station().id()))
+                .map(ProductionWorkplace::recipe).collect(java.util.stream.Collectors.toSet());
+        return demand.requests().stream().noneMatch(request -> request.inputsReady() && !request.recipe().id().equals(order.recipe())
+                && here.contains(request.recipe().id().value()));
     }
 
     /** Prefer the otherwise equally urgent first batch with fewer port

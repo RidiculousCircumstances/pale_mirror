@@ -215,6 +215,24 @@ class EconomicResourceAllocationTest {
         assertFalse(shortfall.resume(oven));
         assertTrue(shortfall.groups().isEmpty());
     }
+    /** A bakery stood for days beside a hundred pieces of coal because its plan named logs nobody had felled. */
+    @Test void ovenBurnsTheStoredFuelWhileThePlannedOneIsStillMissing() {
+        var rare = "minecraft:acacia_log";
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:hungry-oven"), OVEN, BakeryRecipes.BREAD,
+                SettlementProductionPlan.Phase.WORK, INPUT, Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L, PLANK, 300L, rare, 300L), Optional.of(rare), 600, 600, Map.of());
+        var planned = Map.of(oven.id(), Map.of(rare, 2L));
+        var stock = initial(4, false);
+        assertFalse(new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK, rare), List.of(), planned).resume(oven));
+        var burning = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK, rare), List.of(), planned);
+        burning.burnStored(Set.of(LOG));
+        assertTrue(burning.resume(oven));
+        var admitted = admit(stock, decision(1, List.of(oven), burning.groups()));
+        assertEquals(new FuelRequirement(PLANK, 2), admitted.allocations().fuel(OVEN).orElseThrow(), "logs stay for the mill that needs them");
+        var spoken = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK, rare), List.of(), planned);
+        spoken.burnStored(Set.of(LOG, PLANK));
+        assertFalse(spoken.resume(oven), "the chain's own materials are not firewood");
+    }
     @Test void alternativeFuelIsAssignedBeforePreviousKindDrainsWithoutMixingThePhysicalPort() {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread-order"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
                 new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),

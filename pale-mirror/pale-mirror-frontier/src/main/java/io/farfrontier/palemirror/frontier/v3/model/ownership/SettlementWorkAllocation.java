@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.FungibleResourceCustodySupport;
 import io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder;
+import io.farfrontier.palemirror.frontier.v3.model.BakeryRecipes;
 import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
 import io.farfrontier.palemirror.frontier.v3.model.ProductionRecipe;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
@@ -18,6 +19,7 @@ final class SettlementWorkAllocation {
     private final Set<SubjectId> pickups = new HashSet<>();
     private final Set<SubjectId> fuelPickups = new HashSet<>();
     private final Map<SubjectId, SettlementProductionPlan.Step> resized = new HashMap<>();
+    private Optional<Set<String>> feedstock = Optional.empty();
 
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
         this(stock, stores, managed, List.of());
@@ -50,6 +52,10 @@ final class SettlementWorkAllocation {
         var completion = completionFuels.get(step.id());
         return completion == null ? workplace(step).map(ProductionWorkplace::fuels) : Optional.of(completion);
     }
+    /** The plan names the fuel it would like to spend, perhaps one still to be felled. With this choice a hearth
+     * that cannot get it yet burns what the store already holds, except the materials of the selected chain;
+     * the plan restores the reserve afterwards. */
+    void burnStored(Set<String> materials) { feedstock = Optional.of(Set.copyOf(materials)); }
     List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
     boolean hasPickup(SubjectId step) { return pickups.contains(step); }
 
@@ -169,7 +175,19 @@ final class SettlementWorkAllocation {
         long missing = requiredHeat - coveredHeat(step);
         var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, selectedFuels(step));
         if (fuel.isEmpty() && missing > 0 && mixed) fuel = mixedFuel(step, materials, missing);
+        if (fuel.isEmpty() && missing > 0) fuel = storedFuel(step, materials, missing, compatibleAfterIgnition);
         return (missing <= 0 || !fuel.isEmpty()) && assign(step, materials, fuel);
+    }
+
+    private Map<String, Long> storedFuel(SettlementProductionPlan.Step step, Map<String, Long> materials, long missing, boolean compatibleAfterIgnition) {
+        if (feedstock.isEmpty() || step.fuelPort().isEmpty() || selectedFuels(step).isEmpty()) return Map.of();
+        var port = step.fuelPort().orElseThrow();
+        // Bread may use the whole reserve; other hearths leave half of it.
+        long share = step.recipe().equals(BakeryRecipes.BREAD) ? 1 : 2;
+        var kinds = step.fuels().keySet().stream().filter(kind -> !feedstock.orElseThrow().contains(kind))
+                .filter(kind -> Math.ceilDiv(missing, step.fuels().get(kind)) <= budget.free(kind) / share + budget.covered(use(step, port, kind)))
+                .collect(java.util.stream.Collectors.toSet());
+        return kinds.isEmpty() ? Map.of() : reserveFuel(step, materials, missing, true, compatibleAfterIgnition, Optional.of(kinds), Optional.empty());
     }
 
     boolean reservePartialHeat(SettlementProductionPlan.Step step) {
@@ -306,6 +324,10 @@ final class SettlementWorkAllocation {
 
     private Map<String, Long> reserveFuel(SettlementProductionPlan.Step step, Map<String, Long> materials,
             long missing, boolean complete, boolean compatibleAfterIgnition, Optional<Set<String>> plannedFuels) {
+        return reserveFuel(step, materials, missing, complete, compatibleAfterIgnition, plannedFuels, selectedFuelQuantities(step));
+    }
+    private Map<String, Long> reserveFuel(SettlementProductionPlan.Step step, Map<String, Long> materials, long missing, boolean complete,
+            boolean compatibleAfterIgnition, Optional<Set<String>> plannedFuels, Optional<Map<String, Long>> selected) {
         if (step.fuelPort().isEmpty() || missing <= 0) return Map.of();
         var port = step.fuelPort().orElseThrow();
         var reserved = step.fuels().keySet().stream().filter(item -> budget.reserved(use(step, port, item)) > 0).min(String::compareTo);
@@ -323,7 +345,6 @@ final class SettlementWorkAllocation {
             long onPort = budget.covered(use(step, port, kind));
             long wanted = Math.ceilDiv(missing, step.fuels().get(kind));
             long units = Math.min(Math.min(wanted, 64 - onPort), budget.free(kind) - incomingMaterial);
-            var selected = selectedFuelQuantities(step);
             if (selected.isPresent()) units = Math.min(units, Math.max(0, selected.orElseThrow().getOrDefault(kind, 0L) - onPort));
             if (units > 0 && (!complete || wanted == units)) return Map.of(kind, onPort + units);
         }

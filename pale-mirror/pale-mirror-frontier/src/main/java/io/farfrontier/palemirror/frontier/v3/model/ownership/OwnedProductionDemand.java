@@ -1382,7 +1382,7 @@ public final class OwnedProductionDemand {
         var completionFuels = new HashMap<SubjectId, Map<String, Long>>();
         var currentCompletions = new ArrayList<ProductionCompletion>();
         var obligations = completionDependencies(proposal, continuing, completionFuels, currentCompletions);
-        var facts = stockFacts(targets);
+        var facts = finishingReplenishment(stockFacts(targets), proposal.chain());
         var limits = new TreeMap<String, SupplyPlanner.ProcessLimit>();
         scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original,
                 Math.min(selected.get(original).batches(), remainingBatches.getOrDefault(original, 0L)), selected.get(original).fuels().keySet())));
@@ -2137,6 +2137,20 @@ public final class OwnedProductionDemand {
             station.machine().operation().ifPresent(operation -> result.add(operation.outputId()));
         }
         return Set.copyOf(result);
+    }
+    /** The lower mark of a reserve decides when to begin refilling it. The selected programme has already begun:
+     * carrying it over to current stock finishes at its target. Asking for the lower mark again would cancel
+     * every order as soon as the stock rises above it, and the next forecast would only issue them anew. */
+    private Map<String, SupplyPlanner.Stock> finishingReplenishment(Map<String, SupplyPlanner.Stock> facts,
+            List<ProductionChainAllocation.PlannedProcess> chain) {
+        if (input.rules().labour().commonWork().isEmpty()) return facts;
+        var result = new TreeMap<>(facts);
+        chain.stream().map(ProductionChainAllocation.PlannedProcess::product).distinct().forEach(product ->
+                result.computeIfPresent(product, (kind, stock) -> new SupplyPlanner.Stock(stock.available(), stock.incoming(),
+                        stock.promisedProduction(), stock.target(), stock.protectedMinimum(), stock.consumptionUnits(),
+                        stock.consumptionPeriodTicks(), stock.policy(), stock.arrivals(),
+                        OptionalLong.of(Math.max(stock.target(), stock.reorderPoint())), stock.requiredInput())));
+        return result;
     }
     private Map<String, SupplyPlanner.Stock> stockFacts(Map<String, Long> targets) {
         var facts = new TreeMap<String, SupplyPlanner.Stock>();
