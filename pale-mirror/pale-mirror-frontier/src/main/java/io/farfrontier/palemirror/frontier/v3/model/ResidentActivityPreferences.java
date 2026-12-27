@@ -15,6 +15,7 @@ public final class ResidentActivityPreferences {
         return switch (schedule.windowAt(tick)) {
             case WORK -> Priority.SCHEDULED_WORK;
             case FREE -> Priority.OPTIONAL_WORK;
+            case SLEEP -> Priority.IDLE;
         };
     }
 }

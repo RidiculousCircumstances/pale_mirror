@@ -1,0 +1,20 @@
+package io.farfrontier.palemirror.frontier.v3.model.rest;
+
+/** Hashed balance of sleep. A rested person loses one unit per awake interval and regains one per asleep interval;
+ * the thresholds name how tired they are. The daily sleep window is a preference, exhaustion is not. */
+public record RestRules(int sleepStartTick, int sleepTicks, int capacityUnits, int awakeTicksPerUnit, int asleepTicksPerUnit,
+        int tiredBelowUnits, int veryTiredBelowUnits, int floorRecoveryPermille) {
+    public RestRules {
+        if (sleepStartTick < 1 || sleepTicks < 1 || capacityUnits < 1 || capacityUnits > 1_000_000 || awakeTicksPerUnit < 1
+                || asleepTicksPerUnit < 1 || veryTiredBelowUnits < 1 || tiredBelowUnits <= veryTiredBelowUnits
+                || tiredBelowUnits > capacityUnits || floorRecoveryPermille < 1 || floorRecoveryPermille > 1_000)
+            throw new IllegalArgumentException("invalid sleep balance");
+    }
+    /** Sleep from nine in the evening to five in the morning. One missed night makes a person very tired by the
+     * next afternoon; sleeping on the floor restores four fifths of what a bed does. */
+    public static RestRules initial() { return new RestRules(15_000, 8_000, 1_000, 40, 20, 280, 140, 800); }
+    public String canonicalText() {
+        return sleepStartTick + ":" + sleepTicks + ":" + capacityUnits + ":" + awakeTicksPerUnit + ":" + asleepTicksPerUnit
+                + ":" + tiredBelowUnits + ":" + veryTiredBelowUnits + ":" + floorRecoveryPermille;
+    }
+}

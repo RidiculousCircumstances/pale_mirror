@@ -220,7 +220,7 @@ public final class FrontierWireTags {
                     tag(2, ResidentActivityChoice.Wait.ROUTE_BLOCKED),
                     tag(3, ResidentActivityChoice.Wait.HAND_OCCUPIED)),
             entry(SettlementDailySchedule.Window.class,
-                    tag(0, SettlementDailySchedule.Window.WORK), tag(1, SettlementDailySchedule.Window.FREE)),
+                    tag(0, SettlementDailySchedule.Window.WORK), tag(1, SettlementDailySchedule.Window.FREE), tag(2, SettlementDailySchedule.Window.SLEEP)),
             entry(ResidentRole.class,
                     tag(0, ResidentRole.FARMER), tag(1, ResidentRole.BUILDER), tag(2, ResidentRole.CRAFTER), tag(3, ResidentRole.GUARD), tag(4, ResidentRole.MEDIC),
                     tag(5, ResidentRole.HAULER)),

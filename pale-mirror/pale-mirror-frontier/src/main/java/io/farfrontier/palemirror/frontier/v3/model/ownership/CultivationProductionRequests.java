@@ -304,7 +304,7 @@ public final class CultivationProductionRequests {
             }
         } else if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK
                 && hasQuotedCrop(request, owner, ResourceFieldCycle.Crop.MATURE)) {
-            long at = schedule.nextWindowBoundaryAfter(tick);
+            long at = schedule.workStart(tick);
             long since = Math.addExact(schedule.calendar().at(tick).dayStart(), rules.residentLife().workTicks());
             wait = new OwnerWait(new OwnerReviewDependency(versions, OptionalLong.of(at)), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
                     "WORK_WINDOW", since);

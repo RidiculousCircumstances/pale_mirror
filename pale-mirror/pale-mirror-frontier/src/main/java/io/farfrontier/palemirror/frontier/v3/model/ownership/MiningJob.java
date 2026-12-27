@@ -226,7 +226,7 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
             long start = Math.addExact(tick, elapsed);
             long remaining = remainingWorkTicks.getAsLong();
             if (remaining > 0) {
-                if (calendar.windowAt(start) != SettlementDailySchedule.Window.WORK) start = calendar.nextWindowBoundaryAfter(start);
+                start = calendar.workStart(start);
                 elapsed = calendar.workCompletionTick(start, remaining) - tick;
             }
             from = face;

@@ -84,7 +84,7 @@ public record ForestrySupplyContinuation(BlockPosition position, Optional<Cut> c
             if (cut.isPresent()) {
                 var current = cut.orElseThrow();
                 long start = until;
-                if (calendar.windowAt(start) != SettlementDailySchedule.Window.WORK) start = calendar.nextWindowBoundaryAfter(start);
+                start = calendar.workStart(start);
                 long approach = Math.multiplyExact(cuttingFrom.manhattanDistance(current.station().support()), rules.resourceHarvestColdTravelTicksPerEdge());
                 until = calendar.workCompletionTick(start, Math.addExact(approach, current.remainingWorkTicks()));
                 if (receiver.isPresent()) until = Math.addExact(until, Math.multiplyExact(contact.manhattanDistance(receiver.orElseThrow()), rules.resourceHarvestColdTravelTicksPerEdge()));

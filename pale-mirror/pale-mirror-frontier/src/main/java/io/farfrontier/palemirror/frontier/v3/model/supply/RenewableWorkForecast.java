@@ -182,7 +182,7 @@ public final class RenewableWorkForecast {
         if (at >= input.horizon()) return Long.MAX_VALUE;
         if (input.schedule().isPresent()) {
             var schedule = input.schedule().orElseThrow(); long tick = Math.addExact(input.tickOfDay(), at);
-            return schedule.windowAt(tick) == SettlementDailySchedule.Window.WORK ? at : schedule.nextWindowBoundaryAfter(tick) - input.tickOfDay();
+            return schedule.workStart(tick) - input.tickOfDay();
         }
         long idle = input.day() - input.dailyWork();
         return Math.addExact(at, Math.max(0, idle - at % input.day()));

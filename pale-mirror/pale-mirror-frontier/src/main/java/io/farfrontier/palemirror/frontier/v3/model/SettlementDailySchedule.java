@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /** Immutable settlement preference windows; arbitration, not the timetable, selects the current activity. */
 public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
-    public enum Window { WORK, FREE }
+    public enum Window { WORK, FREE, SLEEP }
 
     public record Segment(int startInclusive, int endExclusive, Window window) {
         public Segment {
@@ -37,9 +37,17 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
 
     public static SettlementDailySchedule from(FrontierRuleset.ResidentLife rules) {
         Objects.requireNonNull(rules, "resident life rules");
-        return new SettlementDailySchedule(rules.dayTicks(), List.of(
-                new Segment(0, rules.workTicks(), Window.WORK),
-                new Segment(rules.workTicks(), rules.dayTicks(), Window.FREE)));
+        var segments = new java.util.ArrayList<Segment>();
+        segments.add(new Segment(0, rules.workTicks(), Window.WORK));
+        int free = rules.workTicks();
+        if (rules.rest().isPresent()) {
+            var rest = rules.rest().orElseThrow();
+            if (rest.sleepStartTick() > free) segments.add(new Segment(free, rest.sleepStartTick(), Window.FREE));
+            free = rest.sleepStartTick() + rest.sleepTicks();
+            segments.add(new Segment(rest.sleepStartTick(), free, Window.SLEEP));
+        }
+        if (free < rules.dayTicks()) segments.add(new Segment(free, rules.dayTicks(), Window.FREE));
+        return new SettlementDailySchedule(rules.dayTicks(), segments);
     }
 
     public Window windowAt(long canonicalTick) {
@@ -56,6 +64,13 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
             return Math.addExact(dayStart, segment.endExclusive());
         }
         throw new IllegalStateException("validated schedule omitted its day tail");
+    }
+
+    /** The given instant during a shift, otherwise the start of the next one. Several other windows may lie between. */
+    public long workStart(long canonicalTick) {
+        long tick = canonicalTick;
+        while (windowAt(tick) != Window.WORK) tick = nextWindowBoundaryAfter(tick);
+        return tick;
     }
 
     public long workTicksPerDay() {

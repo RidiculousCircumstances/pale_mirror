@@ -344,7 +344,19 @@ public record FrontierRuleset(String id, int schemaVersion, Cadence cadence, Spa
                                FoodCatalog foods, int satietyCapacityUnits,
                                int metabolismDefaultPermille, int metabolismMinPermille,
                                int metabolismMaxPermille, int metabolismBaselineSpreadPermille,
-                               StarvationPolicy starvation, io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules routines) {
+                               StarvationPolicy starvation, io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules routines,
+                               java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.rest.RestRules> rest) {
+        public ResidentLife(int dayTicks,int workTicks,long satietyUnitTicks,int eatBelowUnits,int mealTargetUnits,
+                FoodCatalog foods,int satietyCapacityUnits,int metabolismDefaultPermille,int metabolismMinPermille,
+                int metabolismMaxPermille,int metabolismBaselineSpreadPermille,StarvationPolicy starvation,io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules routines) {
+            this(dayTicks,workTicks,satietyUnitTicks,eatBelowUnits,mealTargetUnits,foods,satietyCapacityUnits,metabolismDefaultPermille,
+                    metabolismMinPermille,metabolismMaxPermille,metabolismBaselineSpreadPermille,starvation,routines,java.util.Optional.empty());
+        }
+        /** People grow tired and sleep. Older rules know neither. */
+        public ResidentLife withRest(io.farfrontier.palemirror.frontier.v3.model.rest.RestRules value) {
+            return new ResidentLife(dayTicks,workTicks,satietyUnitTicks,eatBelowUnits,mealTargetUnits,foods,satietyCapacityUnits,
+                    metabolismDefaultPermille,metabolismMinPermille,metabolismMaxPermille,metabolismBaselineSpreadPermille,starvation,routines,java.util.Optional.of(value));
+        }
         public ResidentLife(int dayTicks,int workTicks,long satietyUnitTicks,int eatBelowUnits,int mealTargetUnits,
                 FoodCatalog foods,int satietyCapacityUnits,int metabolismDefaultPermille,int metabolismMinPermille,
                 int metabolismMaxPermille,int metabolismBaselineSpreadPermille,StarvationPolicy starvation) {
@@ -354,7 +366,7 @@ public record FrontierRuleset(String id, int schemaVersion, Cadence cadence, Spa
         }
         public ResidentLife withRoutines(io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules value) {
             return new ResidentLife(dayTicks,workTicks,satietyUnitTicks,eatBelowUnits,mealTargetUnits,foods,satietyCapacityUnits,
-                    metabolismDefaultPermille,metabolismMinPermille,metabolismMaxPermille,metabolismBaselineSpreadPermille,starvation,value);
+                    metabolismDefaultPermille,metabolismMinPermille,metabolismMaxPermille,metabolismBaselineSpreadPermille,starvation,value,rest);
         }
         public ResidentLife(int dayTicks, int workTicks, long satietyUnitTicks,
                             int eatBelowUnits, int mealTargetUnits, int breadNutritionUnits, int satietyCapacityUnits,
@@ -396,6 +408,8 @@ public record FrontierRuleset(String id, int schemaVersion, Cadence cadence, Spa
             Objects.requireNonNull(foods, "edible catalog");
             Objects.requireNonNull(starvation, "starvation policy");
             Objects.requireNonNull(routines, "resident routine policy");
+            if (rest.filter(value -> value.sleepStartTick() < workTicks || (long) value.sleepStartTick() + value.sleepTicks() > dayTicks).isPresent())
+                throw new IllegalArgumentException("sleep must lie within the free part of the day");
             if (dayTicks < 2 || workTicks < 1 || workTicks >= dayTicks || satietyUnitTicks < 1
                     || eatBelowUnits < 1 || mealTargetUnits <= eatBelowUnits
                     || satietyCapacityUnits < mealTargetUnits
@@ -436,7 +450,8 @@ public record FrontierRuleset(String id, int schemaVersion, Cadence cadence, Spa
                     + "," + metabolismDefaultPermille + "," + metabolismMinPermille + "," + metabolismMaxPermille
                     + "," + metabolismBaselineSpreadPermille + "," + starvation.gainTicksPerUnit()
                     + "," + starvation.recoveryTicksPerUnit() + "," + starvation.recoverAtOrAboveUnits()
-                    + ",routines[" + routines.canonicalText() + "]";
+                    + ",routines[" + routines.canonicalText() + "]"
+                    + rest.map(value -> ",rest[" + value.canonicalText() + "]").orElse("");
         }
     }
 

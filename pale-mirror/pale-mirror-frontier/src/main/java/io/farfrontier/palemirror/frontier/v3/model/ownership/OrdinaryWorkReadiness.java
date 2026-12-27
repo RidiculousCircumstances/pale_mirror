@@ -33,7 +33,7 @@ public final class OrdinaryWorkReadiness {
         var schedule = SettlementDailySchedule.from(rules);
         if (schedule.windowAt(tick) == SettlementDailySchedule.Window.WORK) return OwnerAdmissionDecision.permitted(tick);
         var wait = new OwnerWait(new OwnerReviewDependency(new OwnerVersionDependency(java.util.Map.of(owner, revision)),
-                java.util.OptionalLong.of(schedule.nextWindowBoundaryAfter(tick))), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
+                java.util.OptionalLong.of(schedule.workStart(tick))), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
                 Reason.OUTSIDE_WORK_WINDOW.name(), tick);
         return new OwnerAdmissionDecision(OwnerAdmissionDecision.State.WAITING, Reason.OUTSIDE_WORK_WINDOW.name(),
                 Optional.of(wait), tick, java.util.Map.of());
