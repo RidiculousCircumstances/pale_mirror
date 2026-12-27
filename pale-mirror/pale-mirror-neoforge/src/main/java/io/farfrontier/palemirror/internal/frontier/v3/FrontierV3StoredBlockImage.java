@@ -43,6 +43,11 @@ final class FrontierV3StoredBlockImage {
             return BLOCKS.parse(NbtOps.INSTANCE, tag.getCompound("block_states")).result().orElseThrow(() -> new IllegalArgumentException("invalid saved block palette"));
         });
     }
+    /** Whether this saved column has block data at that height at all. */
+    boolean known(int y) {
+        var tag = tags.get(Math.floorDiv(y, 16) * 16);
+        return tag != null && tag.contains("block_states", Tag.TAG_COMPOUND);
+    }
     BlockState block(BlockPosition position) { return section(position).get(position.x() & 15, position.y() & 15, position.z() & 15); }
     void set(BlockPosition position, BlockState value) {
         var section = section(position);

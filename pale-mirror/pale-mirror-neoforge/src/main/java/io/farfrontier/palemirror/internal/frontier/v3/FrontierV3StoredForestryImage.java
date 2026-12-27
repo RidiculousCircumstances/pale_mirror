@@ -9,6 +9,7 @@ import java.util.*;
 import net.minecraft.nbt.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.LeavesBlock;
 
 /** Presents only accepted cuts of this positively saved tree. No native loot,
  * resource credit, generation fallback or dependence on field classification. */
@@ -58,11 +59,64 @@ final class FrontierV3StoredForestryImage {
                         Map.of("distance", Integer.toString(distance), "persistent", "false", "waterlogged", "false"))));
             }
     }
+    /** Logs cut unseen take along the natural leaves nothing else in this column holds, by the native rule: a leaf
+     * needs a log within six leaf steps. On the column's border the holder may stand next door, so such a leaf stays
+     * for the native decay that starts once its neighbours are loaded. */
+    private void fall(ForestTree tree, List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> cut) {
+        if (cut.isEmpty()) return;
+        var declared = tree.declaration(); var gone = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+        for (int log = 0; log < declared.logs().size(); log++) if (!tree.present(log)) gone.add(declared.logs().position(declared.origin(), log));
+        int reach = LeavesBlock.DECAY_DISTANCE - 1;
+        int low = cut.stream().mapToInt(value -> value.y()).min().orElseThrow() - reach, high = cut.stream().mapToInt(value -> value.y()).max().orElseThrow() + reach;
+        var steps = new HashMap<io.farfrontier.palemirror.frontier.v3.model.BlockPosition, Integer>();
+        var leaves = new HashMap<io.farfrontier.palemirror.frontier.v3.model.BlockPosition, net.minecraft.world.level.block.state.BlockState>();
+        var held = new ArrayDeque<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+        // Support may itself reach into the crown from as far again.
+        for (int y = low - reach; y <= high + reach; y++) if (blocks.known(y)) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+            var position = new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(column.x() * 16 + x, y, column.z() * 16 + z);
+            var state = blocks.block(position);
+            if (state.is(net.minecraft.tags.BlockTags.LOGS)) { steps.put(position, 0); held.add(position); }
+            else if (state.getBlock() instanceof LeavesBlock) leaves.put(position, state);
+        }
+        var orphans = new HashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+        leaves.forEach((position, state) -> {
+            int distance = state.getValue(LeavesBlock.DISTANCE);
+            boolean ours = position.y() >= low && position.y() <= high && !state.getValue(LeavesBlock.PERSISTENT)
+                    && FrontierV3MinecraftBlockExtraction.describe(state).kind().equals(declared.species() + "_leaves")
+                    && gone.stream().anyMatch(log -> Math.abs(log.x() - position.x()) + Math.abs(log.y() - position.y()) + Math.abs(log.z() - position.z()) <= distance);
+            if (ours) orphans.add(position);
+        });
+        // A border leaf nearer to another trunk than to this one is held from the next column.
+        var next = new ArrayList<>(leaves.keySet().stream().filter(position -> border(position) && !orphans.contains(position))
+                .sorted(Comparator.comparingInt(position -> leaves.get(position).getValue(LeavesBlock.DISTANCE))).toList());
+        for (int distance = 0; distance <= reach; distance++) {
+            for (var position : next) if (leaves.get(position).getValue(LeavesBlock.DISTANCE) == distance && steps.putIfAbsent(position, distance) == null) held.add(position);
+            var ring = new ArrayDeque<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+            while (!held.isEmpty()) {
+                var from = held.remove();
+                for (var side : net.minecraft.core.Direction.values()) {
+                    var position = from.offset(side.getStepX(), side.getStepY(), side.getStepZ());
+                    if (distance < reach && leaves.containsKey(position) && steps.putIfAbsent(position, distance + 1) == null) ring.add(position);
+                }
+            }
+            held = ring;
+        }
+        for (var position : orphans) {
+            var step = steps.get(position);
+            if (step != null) blocks.set(position, leaves.get(position).setValue(LeavesBlock.DISTANCE, step));
+            else if (!border(position)) blocks.set(position, FrontierV3MinecraftBlockExtraction.block(ForestrySurface.AIR));
+        }
+    }
+    private static boolean border(io.farfrontier.palemirror.frontier.v3.model.BlockPosition position) {
+        int x = position.x() & 15, z = position.z() & 15;
+        return x == 0 || x == 15 || z == 0 || z == 15;
+    }
     Projection project(ForestTree tree, ForestrySurface frozen) {
         frozen.require(tree);
         if (!frozen.loading().contains(column)) throw new IllegalArgumentException("tree source was not frozen before presentation");
         var presented = new HashMap<Integer, BlockExtraction.Block>(); var conflicts = new HashSet<Integer>();
         var grown = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+        var cut = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
         for (var entry : frozen.saved().entrySet()) {
             int log = entry.getKey(); var position = tree.declaration().logs().position(tree.declaration().origin(), log);
             if (!ForestRegion.containing(position).equals(column)) continue;
@@ -76,11 +130,11 @@ final class FrontierV3StoredForestryImage {
             }
             if (!desired.orElseThrow().equals(entry.getValue())) {
                 blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
-                if (tree.present(log)) grown.add(position);
+                (tree.present(log) ? grown : cut).add(position);
             }
             presented.put(log, desired.orElseThrow());
         }
-        crown(tree.declaration(), grown);
+        crown(tree.declaration(), grown); fall(tree, cut);
         // A leaf cut while nobody was near goes with the logs. Anything else placed there since stays.
         for (var entry : tree.cleared().entrySet()) if (ForestRegion.containing(entry.getKey()).equals(column)) {
             var actual = FrontierV3MinecraftBlockExtraction.describe(blocks.block(entry.getKey()));

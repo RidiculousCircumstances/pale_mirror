@@ -41,6 +41,7 @@ final class FrontierV3SourceChunkAdmission {
                     .thenComposeAsync(restored -> {
                         image.apply(level, restored.orElseThrow(() -> new IllegalStateException("source admission lost its private image")));
                         if (image.edits().isEmpty()) return CompletableFuture.completedFuture(null);
+                        wakeFoliage(level.getGameTime(), image.chunk(), image.edits());
                         // Palette edits bypass level callbacks while the chunk is private.
                         // Refresh geometry/light before the engine makes it accessible.
                         Heightmap.primeHeightmaps(image.chunk(), EnumSet.allOf(Heightmap.Types.class));
@@ -48,6 +49,23 @@ final class FrontierV3SourceChunkAdmission {
                         return level.getChunkSource().getLightEngine().lightChunk(image.chunk(), false).thenApply(ignored -> null);
                     }, executor);
         }, executor);
+    }
+    /** A leaf learns that its support is gone from a neighbour update, which a private edit never sends. The native
+     * check is queued instead; it runs with the neighbouring chunks loaded and spreads into their part of the crown. */
+    static int wakeFoliage(long now, ChunkAccess chunk, Map<BlockPosition, BlockState> edits) {
+        var woken = new HashSet<BlockPos>();
+        for (var edit : edits.entrySet()) if (edit.getValue().isAir()) {
+            var gone = edit.getKey();
+            for (var side : net.minecraft.core.Direction.values()) {
+                var at = new BlockPos(gone.x() + side.getStepX(), gone.y() + side.getStepY(), gone.z() + side.getStepZ());
+                if (at.getX() >> 4 != chunk.getPos().x || at.getZ() >> 4 != chunk.getPos().z || chunk.isOutsideBuildHeight(at)) continue;
+                var state = chunk.getBlockState(at);
+                if (state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock && woken.add(at)
+                        && !chunk.getBlockTicks().hasScheduledTick(at, state.getBlock()))
+                    chunk.getBlockTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(state.getBlock(), at, now + 1, woken.size()));
+            }
+        }
+        return woken.size();
     }
     private record Image(ChunkAccess chunk, CompoundTag before, Map<BlockPosition, BlockState> edits) {
         Image(ChunkAccess chunk, CompoundTag before) { this(chunk, before, new LinkedHashMap<>()); }

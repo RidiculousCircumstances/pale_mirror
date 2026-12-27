@@ -100,4 +100,71 @@ public final class FrontierV3ForestryObservationGameTests {
         helper.assertTrue(frozen.loaded(tree,column,shown.presented(),Set.of()).surface().loading().isEmpty(),"the owner accepts what was shown");
         helper.succeed();
     }
+
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=20)
+    public static void aTreeFelledUnseenTakesItsCrownAlong(GameTestHelper helper) {
+        var column=new ForestRegion(0,0);var chunk=new net.minecraft.world.level.ChunkPos(0,0);
+        var raw=savedAir(chunk);var origin=new BlockPosition(4,68,5);var neighbour=new BlockPosition(12,68,5);
+        var material=FrontierV3MinecraftBlockExtraction.describe(Blocks.OAK_LOG.defaultBlockState());
+        var logs=new HashMap<BlockPosition,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+        var saved=new HashMap<Integer,io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block>();
+        for(int y=0;y<5;y++){logs.put(origin.offset(0,y,0),material);saved.put(y,material);}
+        var declared=new TreeDescriptor(new TreeId(UUID.randomUUID()),1,"minecraft:tree_feature","minecraft:oak",origin,TreeBlocks.capture(origin,logs));
+        var before=new FrontierV3StoredBlockImage(raw,chunk);
+        for(int y=0;y<5;y++){before.set(origin.offset(0,y,0),Blocks.OAK_LOG.defaultBlockState());before.set(neighbour.offset(0,y,0),Blocks.OAK_LOG.defaultBlockState());}
+        // Two crowns that touch: each leaf knows its distance from the nearer trunk, as generation leaves it.
+        for(int x=1;x<=15;x++)for(int z=1;z<=9;z++){
+            int own=Math.abs(x-4)+Math.abs(z-5),other=Math.abs(x-12)+Math.abs(z-5),near=Math.min(own,other);
+            if(near>0&&near<=4)before.set(new BlockPosition(x,72,z),leaf(near,false));
+        }
+        var built=origin.offset(0,5,0);before.set(built,leaf(1,true));
+
+        var tree=felled(ForestTree.initial(declared));
+        var frozen=new io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface(tree.reference(),1,saved,Set.of(),true).beginLoad(tree,column);
+        var shown=new FrontierV3StoredForestryImage(before.image(),column).project(tree,frozen);
+        var after=new FrontierV3StoredBlockImage(shown.raw(),chunk);
+        helper.assertTrue(logs.keySet().stream().allMatch(log->after.block(log).isAir()),"the trunk is gone");
+        for(var spot:List.of(origin.offset(1,4,0),origin.offset(-1,4,0),origin.offset(0,4,2),origin.offset(-2,4,1)))
+            helper.assertTrue(after.block(spot).isAir(),"no leaf hangs where nothing holds it: "+spot);
+        for(var spot:List.of(neighbour.offset(1,4,0),neighbour.offset(-1,4,0),neighbour.offset(0,4,-3),neighbour.offset(-3,4,0)))
+            helper.assertTrue(after.block(spot).is(Blocks.OAK_LEAVES),"the next tree keeps its crown: "+spot);
+        // Six leaf steps from the next trunk is as far as it holds, exactly as in the native game.
+        var held=after.block(origin.offset(2,4,0));
+        helper.assertTrue(held.is(Blocks.OAK_LEAVES) && held.getValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE)==6,"a leaf within reach of the next trunk hangs on to it");
+        helper.assertTrue(after.block(built).is(Blocks.OAK_LEAVES),"leaves somebody placed stay");
+        helper.succeed();
+    }
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=60)
+    public static void leavesLeftByAnUnseenCutLearnThatNothingHoldsThem(GameTestHelper helper) {
+        var level=helper.getLevel();var trunk=helper.absolutePos(new BlockPos(1,3,1));var near=trunk.above();var far=near.above();
+        level.setBlock(trunk,Blocks.OAK_LOG.defaultBlockState(),2);
+        level.setBlock(near,leaf(1,false),2);level.setBlock(far,leaf(2,false),2);
+        // The private edit: the log vanishes without telling its neighbours.
+        var chunk=level.getChunkAt(trunk);
+        chunk.getSection(chunk.getSectionIndex(trunk.getY())).setBlockState(trunk.getX()&15,trunk.getY()&15,trunk.getZ()&15,Blocks.AIR.defaultBlockState());
+        var woken=FrontierV3SourceChunkAdmission.wakeFoliage(level.getGameTime(),chunk,
+                Map.of(new BlockPosition(trunk.getX(),trunk.getY(),trunk.getZ()),Blocks.AIR.defaultBlockState()));
+        helper.assertTrue(woken==1,"only the leaf that touched the log is asked");
+        helper.succeedWhen(()->{for(var at:List.of(near,far)) {
+            var state=level.getBlockState(at);
+            helper.assertTrue(state.isAir() || state.getValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE)==7,"the leaf still counts on a trunk that is gone: "+at);
+        }});
+    }
+    private static ForestTree felled(ForestTree tree) {
+        for(int log=0;log<tree.declaration().logs().size();log++)tree=tree.extract(log,"test-cut:"+log);
+        return tree;
+    }
+    private static net.minecraft.world.level.block.state.BlockState leaf(int distance,boolean placed) {
+        return Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE,distance)
+                .setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT,placed);
+    }
+    private static net.minecraft.nbt.CompoundTag savedAir(net.minecraft.world.level.ChunkPos chunk) {
+        var air=new net.minecraft.nbt.CompoundTag();air.putString("Name","minecraft:air");
+        var palette=new net.minecraft.nbt.ListTag();palette.add(air);
+        var states=new net.minecraft.nbt.CompoundTag();states.put("palette",palette);
+        var section=new net.minecraft.nbt.CompoundTag();section.putByte("Y",(byte)4);section.put("block_states",states);
+        var sections=new net.minecraft.nbt.ListTag();sections.add(section);
+        var raw=new net.minecraft.nbt.CompoundTag();raw.putInt("xPos",chunk.x);raw.putInt("zPos",chunk.z);raw.put("sections",sections);
+        return raw;
+    }
 }
