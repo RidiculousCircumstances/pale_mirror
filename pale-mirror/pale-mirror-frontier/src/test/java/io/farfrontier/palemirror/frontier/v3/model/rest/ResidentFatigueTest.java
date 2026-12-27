@@ -41,16 +41,20 @@ class ResidentFatigueTest {
         assertEquals(8_000, bed.boundTick(RULES)); assertEquals(10_000, floor.boundTick(RULES));
         assertFalse(floor.through(9_999, RULES).full(RULES)); assertTrue(floor.through(10_000, RULES).full(RULES));
     }
-    @Test void sleepLiesInTheFreeHoursAndTheNextShiftIsFoundAcrossIt() {
+    @Test void thePlannerExpectsPartOfEveryWakingHourAndNoHourIsForbidden() {
         var day = SettlementDailySchedule.from(LIFE);
-        assertEquals(Window.WORK, day.windowAt(11_999)); assertEquals(Window.FREE, day.windowAt(12_000));
-        assertEquals(Window.SLEEP, day.windowAt(15_000)); assertEquals(Window.FREE, day.windowAt(23_000));
+        assertEquals(Window.WORK, day.windowAt(11_999)); assertEquals(Window.WORK, day.windowAt(14_999));
+        assertEquals(Window.SLEEP, day.windowAt(15_000)); assertEquals(Window.WORK, day.windowAt(23_000));
         assertEquals(12_000, day.workTicksPerDay());
-        for (long tick : new long[] {12_000, 16_000, 23_500}) assertEquals(24_000, day.workStart(tick));
-        assertEquals(500, day.workStart(500));
+        assertEquals(23_000, day.workStart(16_000)); assertEquals(500, day.workStart(500));
+        for (long tick : new long[] {0, 14_000, 16_000, 23_500}) assertTrue(day.admitsWork(tick));
+        assertEquals(12_000, day.workTicksBetween(0, 24_000)); assertEquals(9_000, day.workTicksBetween(0, 12_000));
+        for (long work : new long[] {1, 750, 12_000, 12_001, 30_000})
+            assertTrue(day.workTicksBetween(4_000, day.workCompletionTick(4_000, work) - 4_000) >= work);
         var old = SettlementDailySchedule.from(FrontierRuleset.ResidentLife.dailyBreadMeals());
         assertEquals(2, old.segments().size()); assertEquals(24_000, old.workStart(16_000));
+        assertTrue(old.admitsWork(11_999)); assertFalse(old.admitsWork(12_000));
         assertThrows(IllegalArgumentException.class, () -> FrontierRuleset.ResidentLife.dailyBreadMeals()
-                .withRest(new RestRules(11_000, 8_000, 1_000, 40, 20, 280, 140, 800)));
+                .withRest(new RestRules(11_000, 8_000, 1_000, 1_000, 40, 20, 750, 280, 140, 800)));
     }
 }

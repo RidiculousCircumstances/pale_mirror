@@ -12,10 +12,13 @@ public record BuildingSeat(String id, String zoneId, Kind kind, String chairBloc
         FacilityFacing facing) {
     public enum Kind {
         HANDCRAFTED_CHAIR(1, "handcrafted:spruce_chair", "handcrafted:spruce_table"),
-        HANDCRAFTED_BENCH(2, "handcrafted:spruce_bench", "handcrafted:spruce_table");
+        HANDCRAFTED_BENCH(2, "handcrafted:spruce_bench", "handcrafted:spruce_table"),
+        /** A bed is occupied like a seat; its declaration is the building's bed, never an authored seat. */
+        BED(3, "minecraft:", "");
         private final int tag; private final String chair, table;
         Kind(int tag, String chair, String table) { this.tag = tag; this.chair = chair; this.table = table; }
         public boolean supports(String chair, Optional<SeatTable> table) {
+            if (this == BED) return chair.startsWith(this.chair) && chair.endsWith("_bed") && table.isEmpty();
             return this.chair.equals(chair) && table.map(t -> this.table.equals(t.block())).orElse(true);
         }
         public int wireTag() { return tag; }

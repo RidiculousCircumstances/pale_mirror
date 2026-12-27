@@ -171,8 +171,7 @@ final class FrontierV3OwnedMiningWork {
         // suppress an independently completed cargo route for the current job.
         if (replyOnly && readyCargo.isEmpty()) return;
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
-        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime())
-                == SettlementDailySchedule.Window.WORK;
+        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).admitsWork(level.getGameTime());
         if (!admissionOpen && home.preparation != null) home.admissionRetired = true;
         var offer = Optional.<MiningJob>empty();
         if (home.preparationWait.inputsReady()) home.preparationWait.clear();

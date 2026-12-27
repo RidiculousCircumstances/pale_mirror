@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.rest.RestTimetable;
 import java.util.Collection;
 import java.util.Optional;
 
@@ -8,13 +9,15 @@ import java.util.Optional;
  * review. This owns no task, stock, appointment or activity grant. */
 public final class OrdinaryWorkReadiness {
     private OrdinaryWorkReadiness() { }
-    public enum Reason { PERMITTED, OUTSIDE_WORK_WINDOW, HOUSEHOLD_MEMBER_NOT_OBSERVED, MEAL_IN_PROGRESS }
-    public record Admission(SettlementDailySchedule.Window window, Optional<SettlementActivityState.Person> member) {
-        public boolean checked() { return member.isPresent() && window == SettlementDailySchedule.Window.WORK; }
+    public enum Reason { PERMITTED, OUTSIDE_WORK_WINDOW, HOUSEHOLD_MEMBER_NOT_OBSERVED, MEAL_IN_PROGRESS, ASLEEP, NEEDS_SLEEP }
+    /** Whether the settlement works now, who the person is, and whether they should be in bed instead. */
+    public record Admission(boolean open, Optional<SettlementActivityState.Person> member, boolean sleepy) {
+        public boolean checked() { return member.isPresent() && open; }
         public Reason reason() {
-            return window != SettlementDailySchedule.Window.WORK ? Reason.OUTSIDE_WORK_WINDOW
+            return !open ? Reason.OUTSIDE_WORK_WINDOW
                     : member.isEmpty() ? Reason.HOUSEHOLD_MEMBER_NOT_OBSERVED
-                    : member.orElseThrow().meal().isPresent() ? Reason.MEAL_IN_PROGRESS : Reason.PERMITTED;
+                    : member.orElseThrow().meal().isPresent() ? Reason.MEAL_IN_PROGRESS
+                    : member.orElseThrow().sleep().isPresent() ? Reason.ASLEEP : sleepy ? Reason.NEEDS_SLEEP : Reason.PERMITTED;
         }
         public boolean permitted() { return reason() == Reason.PERMITTED; }
 
@@ -31,7 +34,7 @@ public final class OrdinaryWorkReadiness {
     /** Same clock predicate for execution and explanation before any worker exists. */
     public static OwnerAdmissionDecision workWindow(FrontierRuleset.ResidentLife rules, CanonicalOwnerId owner, long revision, long tick) {
         var schedule = SettlementDailySchedule.from(rules);
-        if (schedule.windowAt(tick) == SettlementDailySchedule.Window.WORK) return OwnerAdmissionDecision.permitted(tick);
+        if (schedule.admitsWork(tick)) return OwnerAdmissionDecision.permitted(tick);
         var wait = new OwnerWait(new OwnerReviewDependency(new OwnerVersionDependency(java.util.Map.of(owner, revision)),
                 java.util.OptionalLong.of(schedule.workStart(tick))), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
                 Reason.OUTSIDE_WORK_WINDOW.name(), tick);
@@ -44,8 +47,10 @@ public final class OrdinaryWorkReadiness {
     public static Admission admission(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person, long tick) {
         if (household != null && !household.owner().subject().equals(person.settlementId()))
             throw new IllegalArgumentException("ordinary work read lost its resident household");
-        var window = SettlementDailySchedule.from(rules.residentLife()).windowAt(tick);
-        return new Admission(window, Optional.ofNullable(household == null ? null : household.people().get(person.id())));
+        var life = rules.residentLife(); var member = Optional.ofNullable(household == null ? null : household.people().get(person.id()));
+        boolean sleepy = life.rest().isPresent() && member.flatMap(SettlementActivityState.Person::fatigue)
+                .filter(fatigue -> RestTimetable.of(person.id(), life.dayTicks(), life.rest().orElseThrow()).sleepy(fatigue, life.rest().orElseThrow(), tick)).isPresent();
+        return new Admission(SettlementDailySchedule.from(life).admitsWork(tick), member, sleepy);
     }
     public static Observation read(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person,
             FungibleResourceLedger stock, Collection<ContainerRecord> containers, long tick) {

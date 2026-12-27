@@ -119,7 +119,7 @@ final class SettlementDig extends SettlementWork {
         if (current.phase() == MiningJob.Phase.DRAIN && !admission.permitted()) {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
-                    "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", item().item().custody()));
+                    "readiness", admission.reason(), "next", due, "worker", actor.value(), "held", item().item().custody()));
             rest(due, "extraction/work-window", this::advance);
             return;
         }

@@ -420,7 +420,7 @@ final class FrontierV3OwnedForestryWork {
         adoptCompleted(level, owner);
         if (home.delivery != null || resumeStock(level, environment, owner, home, budget)) return;
         if (!home.routeContinuations.hasReady()
-                || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) != SettlementDailySchedule.Window.WORK) return;
+                || !SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).admitsWork(level.getGameTime())) return;
         var state = owner.state().orElseThrow();
         var readyRoutes = home.routeContinuations.eligible(actor -> {
             var job = state.jobs().get(actor);
@@ -441,8 +441,7 @@ final class FrontierV3OwnedForestryWork {
     /** The ordinary review first asks whether another tree fits the hands. Until it has an
      * answer, a ready store must not send the worker home. */
     private boolean seekingTree(Home home, ForestryJob job, long tick) {
-        if (!canPrepareNextTree(job) || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(tick)
-                != SettlementDailySchedule.Window.WORK) return false;
+        if (!canPrepareNextTree(job) || !SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).admitsWork(tick)) return false;
         var candidate = home.nextTrees.get(job.actor());
         return candidate == null || !candidate.execution().equals(job.admission().successor())
                 || candidate.preparation().result.isEmpty()
@@ -531,8 +530,7 @@ final class FrontierV3OwnedForestryWork {
             entry.getValue().preparation().clear();
             return true;
         });
-        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(reviewTick)
-                == SettlementDailySchedule.Window.WORK;
+        boolean admissionOpen = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).admitsWork(reviewTick);
         home.nextTrees.entrySet().removeIf(entry -> {
             var job = state.jobs().get(entry.getKey());
             if (admissionOpen && canPrepareNextTree(job) && entry.getValue().execution().equals(job.admission().successor())
@@ -904,7 +902,7 @@ final class FrontierV3OwnedForestryWork {
                 ActivityTrace.record(traceScope, job.admission().successor(), "forestry-recovery-gate", ActivityTrace.Kind.DECISION,
                         gate.equals("READY") ? "PERMITTED" : "DEFERRED", gate, job.id().value(), reviewTick, state.revision(),
                         hot.isPresent() ? "HOT" : "COLD", Map.of("rawRequirements", requested, "tool", job.toolClaim().target().subject().value(),
-                                "ordinaryWindow", readiness.window().name(), "hasMeal", readiness.member().flatMap(SettlementActivityState.Person::meal).isPresent(),
+                                "readiness", readiness.reason().name(), "hasMeal", readiness.member().flatMap(SettlementActivityState.Person::meal).isPresent(),
                                 "retainedWork", job.work().isPresent(), "toolRetired", item.retired(), "toolPending", item.nativePending()));
             }
         }

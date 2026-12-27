@@ -43,8 +43,7 @@ final class SettlementDigging {
 
     void begin() {
         turns.add(queue.dispatch());
-        if (SettlementDailySchedule.from(opening.state.world.ruleset().residentLife()).windowAt(queue.dispatch().tick())
-                != SettlementDailySchedule.Window.WORK) return;
+        if (!SettlementDailySchedule.from(opening.state.world.ruleset().residentLife()).admitsWork(queue.dispatch().tick())) return;
         if (offered || preparation != null) {
             again = true;
             return;

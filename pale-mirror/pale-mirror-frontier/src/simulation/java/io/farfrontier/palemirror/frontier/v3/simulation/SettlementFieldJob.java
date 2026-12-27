@@ -114,7 +114,7 @@ final class SettlementFieldJob extends SettlementWork {
         if (!admission.permitted()) {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
-                    "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", implement == null ? "NONE" : item().item().custody()));
+                    "readiness", admission.reason(), "next", due, "worker", actor.value(), "held", implement == null ? "NONE" : item().item().custody()));
             rest(due, "cultivation/work-window", this::advance);
             return;
         }

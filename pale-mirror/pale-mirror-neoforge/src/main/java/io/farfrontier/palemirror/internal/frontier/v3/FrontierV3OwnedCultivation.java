@@ -80,7 +80,7 @@ final class FrontierV3OwnedCultivation {
             next = Math.min(next, CultivationProductionRequests.nextGrowthReviewTick(state, bootstrap.ruleset()));
         }
         var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
-        if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK)
+        if (!schedule.admitsWork(tick))
             next = Math.min(next, schedule.nextWindowBoundaryAfter(tick));
         if (state.nextReviewTick() > tick) next = Math.min(next, state.nextReviewTick());
         if (next < Long.MAX_VALUE) deadline.accept(home.owner, next);

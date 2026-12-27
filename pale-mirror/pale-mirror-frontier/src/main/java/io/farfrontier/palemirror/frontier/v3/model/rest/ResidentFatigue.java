@@ -50,6 +50,12 @@ public record ResidentFatigue(int restUnits, long evaluatedTick, long remainder,
         return units == 0 ? evaluatedTick : Math.addExact(evaluatedTick,
                 Math.ceilDiv(Math.subtractExact(Math.multiplyExact(units, unit(rules)), remainder), rate(rules)));
     }
+    /** The first instant an awake person's reserve is below the given amount. */
+    public long tickBelow(int units, RestRules rules) {
+        if (mode.asleep() || units < 1) throw new IllegalArgumentException("only an awake person grows tired");
+        long lost = Math.max(0, (long) restUnits - units + 1);
+        return lost == 0 ? evaluatedTick : Math.addExact(evaluatedTick, Math.ceilDiv(Math.multiplyExact(lost, unit(rules)) - remainder, rate(rules)));
+    }
     private long unit(RestRules rules) { return SCALE * (mode.asleep() ? rules.asleepTicksPerUnit() : rules.awakeTicksPerUnit()); }
     private long rate(RestRules rules) { return mode == Mode.ON_FLOOR ? rules.floorRecoveryPermille() : SCALE; }
 }

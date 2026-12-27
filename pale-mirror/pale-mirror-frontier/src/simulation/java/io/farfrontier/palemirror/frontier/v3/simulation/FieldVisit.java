@@ -97,7 +97,7 @@ final class FieldVisit extends DetachedWorkVisit {
 
     long nextShift(long now) {
         var calendar = SettlementDailySchedule.from(map.rules.residentLife());
-        while (calendar.windowAt(now) != SettlementDailySchedule.Window.WORK)
+        while (!calendar.admitsWork(now))
             now = calendar.nextWindowBoundaryAfter(now);
         return now;
     }

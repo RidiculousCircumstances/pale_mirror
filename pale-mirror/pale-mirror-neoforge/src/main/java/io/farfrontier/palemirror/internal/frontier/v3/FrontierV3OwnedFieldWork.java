@@ -899,7 +899,7 @@ final class FrontierV3OwnedFieldWork {
                     resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
             ActivityTrace.record(traceScope, retained.admission().successor(), "work-eligibility", ActivityTrace.Kind.DECISION,
                     ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
-                    Map.of("window", readiness.member().isPresent() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(detail.hungry()) : "NOT_CHECKED",
+                    Map.of("window", readiness.member().isPresent() ? readiness.reason().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(detail.hungry()) : "NOT_CHECKED",
                             "foodStockAbsent", detail.hungry() ? Boolean.toString(detail.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", currentStock.revision()));
         }
         var deposit = nextBoundary == CultivationWorkReview.FieldBoundary.DELIVER
@@ -1249,7 +1249,7 @@ final class FrontierV3OwnedFieldWork {
                 .map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         offer.map(CultivationJob::actor).filter(actor -> !pending.contains(actor)).ifPresent(pending::add);
         var inputs = new ArrayList<CultivationWorkReview.Input>(); var tentative = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
-        boolean workWindow = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK;
+        boolean workWindow = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).admitsWork(level.getGameTime());
         while (!pending.isEmpty() && budget.tryStart()) {
             var actor = home.turns.nextReady(pending, java.util.function.Function.identity(),
                     candidate -> home.readyActors.contains(candidate) || offer.filter(job -> job.actor().equals(candidate)).isPresent()).orElseThrow();
@@ -1468,7 +1468,7 @@ final class FrontierV3OwnedFieldWork {
         }
         home.selections.entrySet().removeIf(entry -> !FrontierV3FieldSelectionAttempt.applies(entry.getValue().expected().job(), state.jobs().get(entry.getKey())));
         if (home.selecting != null || home.demand.current().isEmpty()
-                || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) != SettlementDailySchedule.Window.WORK) return;
+                || !SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).admitsWork(level.getGameTime())) return;
         var current = new ArrayList<CultivationJob>();
         CultivationJob next = null;
         for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {

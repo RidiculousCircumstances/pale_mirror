@@ -302,7 +302,7 @@ public final class CultivationProductionRequests {
                         "CROP_GROWTH", owner.plantTick());
                 phase = tick >= at ? "CROP_GROWTH_REVIEW_DUE" : "CROP_GROWTH";
             }
-        } else if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK
+        } else if (!schedule.admitsWork(tick)
                 && hasQuotedCrop(request, owner, ResourceFieldCycle.Crop.MATURE)) {
             long at = schedule.workStart(tick);
             long since = Math.addExact(schedule.calendar().at(tick).dayStart(), rules.residentLife().workTicks());

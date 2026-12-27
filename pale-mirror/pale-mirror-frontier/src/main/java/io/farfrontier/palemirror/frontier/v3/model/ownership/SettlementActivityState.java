@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
+import io.farfrontier.palemirror.frontier.v3.model.rest.*;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 
@@ -120,14 +121,31 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
             };
         }
     }
-    public record Person(ResidentNutrition nutrition, ResidentStarvation starvation, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production) {
+    /** Fatigue is kept only where the rules let people sleep. One person does one household activity at a time. */
+    public record Person(ResidentNutrition nutrition, ResidentStarvation starvation, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production,
+            Optional<ResidentFatigue> fatigue, Optional<HouseholdSleep> sleep) {
+        public Person(ResidentNutrition nutrition, ResidentStarvation starvation, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production) {
+            this(nutrition, starvation, meal, mealsConsumed, production, Optional.empty(), Optional.empty());
+        }
         public Person {
             Objects.requireNonNull(production); if (production.isPresent() && meal.isPresent()) throw new IllegalArgumentException("resident cannot eat and run production concurrently");
             Objects.requireNonNull(nutrition); Objects.requireNonNull(starvation); Objects.requireNonNull(meal);
             if (mealsConsumed < 0) throw new IllegalArgumentException("negative meal count");
+            Objects.requireNonNull(fatigue); Objects.requireNonNull(sleep);
+            if (sleep.isPresent() && (meal.isPresent() || production.isPresent() || fatigue.isEmpty())
+                    || fatigue.filter(value -> value.mode() != sleep.map(HouseholdSleep::mode).orElse(ResidentFatigue.Mode.AWAKE)).isPresent())
+                throw new IllegalArgumentException("a sleeper does nothing else and rests exactly as they lie");
         }
-        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, starvation, meal, mealsConsumed, next); }
-        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, starvation, next, mealsConsumed, production); }
+        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, starvation, meal, mealsConsumed, next, fatigue, sleep); }
+        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, starvation, next, mealsConsumed, production, fatigue, sleep); }
+        /** Eating changes food, never how rested somebody is. */
+        public Person fed(ResidentNutrition food, ResidentStarvation hunger, Optional<Meal> next, long meals) {
+            return new Person(food, hunger, next, meals, production, fatigue, sleep);
+        }
+        public Person withSleep(Optional<HouseholdSleep> next, long tick, RestRules rules) {
+            return new Person(nutrition, starvation, meal, mealsConsumed, production,
+                    fatigue.map(value -> value.changed(next.map(HouseholdSleep::mode).orElse(ResidentFatigue.Mode.AWAKE), tick, rules)), next);
+        }
     }
     /** Short loan for ONE interaction, never held through travel, seat contact or the eating interval. */
     public record StockUse(SubjectId resident, ResourceStockChange request) {
@@ -161,6 +179,12 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
                     || !meal.admission().operation().producer().equals(owner)) throw new IllegalArgumentException("foreign household meal");
             if (meal.seat().filter(use -> !seats.add(use.place().id())).isPresent()) throw new IllegalArgumentException("dining seat has two household reservations");
         });
+        for (var entry : people.entrySet()) entry.getValue().sleep().ifPresent(sleep -> {
+            if (!sleep.admission().target().subject().equals(entry.getKey()) || !sleep.admission().operation().producer().equals(owner))
+                throw new IllegalArgumentException("foreign household sleep");
+            if (sleep.bed().filter(use -> !use.place().home().equals(owner.subject()) || !seats.add(use.place().id())).isPresent())
+                throw new IllegalArgumentException("bed is foreign or has two sleepers");
+        });
         for (var entry : people.entrySet()) entry.getValue().production().ifPresent(job -> {
             if (!job.admission().target().subject().equals(entry.getKey()) || !job.admission().operation().producer().equals(owner))
                 throw new IllegalArgumentException("foreign household production grant");
@@ -174,7 +198,8 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
     }
     public static SettlementActivityState fresh(CanonicalOwnerId owner, Collection<SubjectId> residents, FrontierRuleset.ResidentLife rules) {
         var people = new LinkedHashMap<SubjectId, Person>();
-        for (var actor : residents) if (people.putIfAbsent(actor, new Person(ResidentNutrition.nourishedAtTick(0, rules), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty())) != null)
+        for (var actor : residents) if (people.putIfAbsent(actor, new Person(ResidentNutrition.nourishedAtTick(0, rules), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty(),
+                rules.rest().map(rest -> ResidentFatigue.rested(0, rest)), Optional.empty())) != null)
             throw new IllegalArgumentException("duplicate household member");
         return new SettlementActivityState(owner, 0, people, Optional.empty());
     }

@@ -101,6 +101,7 @@ final class HumanPopulationStateCodec {
                 output.writeInt(segment.startInclusive()); output.writeInt(segment.endExclusive());
                 output.writeByte(FrontierWireTags.tag(segment.window()));
             }
+            if (sleeps(entry.getValue().segments())) output.writeShort(entry.getValue().workPermille());
         }
         FrontierValueCodec.writeCount(output, population.meals().size());
         for (ResidentMeal meal : population.meals().values().stream().sorted(Comparator.comparing(ResidentMeal::residentId)).toList()) {
@@ -258,7 +259,9 @@ final class HumanPopulationStateCodec {
                 segments.add(new SettlementDailySchedule.Segment(start, end,
                         FrontierWireTags.require(SettlementDailySchedule.Window.class, tag)));
             }
-            if (schedules.put(id, new SettlementDailySchedule(dayTicks, segments)) != null)
+            var schedule = sleeps(segments) ? new SettlementDailySchedule(dayTicks, segments, input.readUnsignedShort())
+                    : new SettlementDailySchedule(dayTicks, segments);
+            if (schedules.put(id, schedule) != null)
                 throw new IllegalArgumentException("duplicate settlement schedule");
         }
         Map<SubjectId, ResidentMeal> meals = new LinkedHashMap<>();
@@ -466,5 +469,9 @@ final class HumanPopulationStateCodec {
         return new ResidentProfile(id, household, settlement, FrontierWireTags.require(ResidentRole.class, role), name,
                 birthTick, skills, capabilities, new ResidentCharacteristics(version, base, modifiers, work,
                     new ResidentMovementModifiers(movementBase,movement)),style,CombatProfileCodec.read(input));
+    }
+    /** Schedules saved before people slept have no such window and no share of work after them. */
+    private static boolean sleeps(java.util.List<SettlementDailySchedule.Segment> segments) {
+        return segments.stream().anyMatch(segment -> segment.window() == SettlementDailySchedule.Window.SLEEP);
     }
 }

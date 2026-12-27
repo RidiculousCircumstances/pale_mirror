@@ -74,7 +74,7 @@ public record ForestrySupplyContinuation(BlockPosition position, Optional<Cut> c
                     .or(() -> destinations.stream().min(Comparator.comparingLong(contact::manhattanDistance)));
             long until = tick;
             boolean depositFirst = !quantities.isEmpty() && (job.phase() == ForestryJob.Phase.DRAIN
-                    || calendar.windowAt(tick) != SettlementDailySchedule.Window.WORK);
+                    || !calendar.admitsWork(tick));
             var cuttingFrom = from;
             if (depositFirst && receiver.isPresent()) {
                 until = Math.addExact(tick, Math.multiplyExact(from.manhattanDistance(receiver.orElseThrow()), rules.resourceHarvestColdTravelTicksPerEdge()));

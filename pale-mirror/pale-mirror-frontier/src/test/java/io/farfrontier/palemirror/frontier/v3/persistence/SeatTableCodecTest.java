@@ -9,9 +9,9 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 class SeatTableCodecTest {
     @Test void explicitTablePresenceRoundTripsForBothNativeFurnitureKinds() throws Exception {
-        for(var kind:BuildingSeat.Kind.values()) for(boolean table:List.of(false,true)) {
+        for(var kind:BuildingSeat.Kind.values()) for(boolean table:kind==BuildingSeat.Kind.BED?List.of(false):List.of(false,true)) {
             var place=new SeatPlace(new SeatPlace.Id(new SubjectId("structure:1-kitchen"),"rest"),new SubjectId("settlement:1"),kind,
-                    kind==BuildingSeat.Kind.HANDCRAFTED_CHAIR?"handcrafted:spruce_chair":"handcrafted:spruce_bench",new BlockPosition(5,6,7),
+                    kind==BuildingSeat.Kind.BED?"minecraft:gray_bed":kind==BuildingSeat.Kind.HANDCRAFTED_CHAIR?"handcrafted:spruce_chair":"handcrafted:spruce_bench",new BlockPosition(5,6,7),
                     table?Optional.of(new SeatTable("handcrafted:spruce_table",new BlockPosition(5,6,6))):Optional.empty(),
                     new SurfaceAnchor(new BlockPosition(5,5,8)),new SurfaceAnchor(new BlockPosition(4,5,7)),FacilityFacing.NORTH);
             var bytes=new ByteArrayOutputStream();SeatStateCodec.place(new DataOutputStream(bytes),place);
