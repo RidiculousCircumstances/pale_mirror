@@ -85,8 +85,11 @@ abstract class SettlementWork {
         } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
             audit.add(Map.of("tick", at, "actor", actor.value(), "event", "NO_ROUTE", "from", origin.supportingSurface(), "to", station,
                     "status", missing.status().name(), "detail", String.valueOf(missing.getMessage())));
-            if (!missing.awaitable() && refused(station)) return;
-            throw new IllegalStateException("no route for " + scope() + " from " + origin.supportingSurface() + " to " + station + " at " + at, missing);
+            // Nobody surveys new ground during a run, so waiting for it would never end.
+            boolean settled = !missing.awaitable() || missing.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY;
+            if (settled && refused(station)) return;
+            throw new IllegalStateException("no route for " + scope() + " from " + origin.supportingSurface() + " to " + station + " at " + at
+                    + ": " + missing.status() + " " + missing.getMessage(), missing);
         }
         walk.settling().ifPresent(this::move);
         var movement = walk.journey();

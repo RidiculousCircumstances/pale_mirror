@@ -1535,6 +1535,19 @@ class OwnedProductionDemandTest {
         assertEquals(Set.of(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE), wait.gate().reasons());
         assertTrue(wait.gate().deadline().isEmpty());
         assertFalse(held.canPrepare());
+        assertTrue(held.canPrepareNext(), "the finished tool only waits to be collected");
+        assertFalse(StationSupplyPlanning.accepts(rules, held));
+        var successor = new StationSupplyOrder(held.owner(), held.revision() + 1, recipe.id(), 1, Map.of("minecraft:oak_planks", 1),
+                Optional.of(new ExactItemStack(new SubjectId("item:second-wooden-hoe"), HOME, "minecraft:wooden_hoe", 1,
+                        new InventoryCustody.ContainerSlot(input.stores().getFirst().id(), 22), new ItemCondition(59, 58))),
+                new SubjectId("item:second-wooden-hoe"));
+        var staged = held.prepared(successor).apply(held);
+        assertEquals(staged, io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec.snapshot(staged)));
+        assertFalse(staged.canPrepareNext(), "one order ahead at most");
+        var kept = ProductionStationReview.decide(staged, input.stock(), Optional.empty(), installed, rules.production(),
+                rules.workCatalog(), rules.tools(), tick, Optional.of(first));
+        assertEquals(Set.of(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE), kept.gate().reasons());
         var stale = ProductionStationReview.decide(held, input.stock(), Optional.empty(), installed, rules.production(),
                 rules.workCatalog(), rules.tools(), tick + 1, Optional.of(second));
         assertTrue(stale.change().isEmpty(), "a publication for another exact owner is not evidence that the retained item left");
@@ -1545,6 +1558,10 @@ class OwnedProductionDemandTest {
         var freed = ProductionStationReview.decide(held, input.stock(), Optional.empty(), installed, rules.production(),
                 rules.workCatalog(), rules.tools(), tick, Optional.of(moved)).change().orElseThrow().apply(held);
         assertTrue(freed.canPrepare());
+        var released = ProductionStationReview.decide(staged, input.stock(), Optional.empty(), installed, rules.production(),
+                rules.workCatalog(), rules.tools(), tick, Optional.of(moved)).change().orElseThrow().apply(staged);
+        assertTrue(released.machine().operation().isEmpty());
+        assertEquals(Optional.of(successor), released.supply(), "collecting the finished tool leaves the next order in place");
         assertTrue(ProductionExecutionProgramme.changed(held, freed));
         assertFalse(ProductionExecutionProgramme.changed(freed, freed));
         for (var state : List.of(held, freed)) {
@@ -1572,6 +1589,9 @@ class OwnedProductionDemandTest {
                     List.of(person), household, List.of(state), List.of(), choice, tick);
             var next = plan.steps().stream().flatMap(step -> step.preparation().stream()).flatMap(order -> order.maintenance().stream()).toList();
             assertEquals(state == held ? List.of() : List.of(worn), next, () -> diagnostic(choice));
+            if (state == freed) for (var profile : List.of(rules, FrontierRulesets.installed("frontier-v3-natural-solo-30-r16")))
+                assertEquals(profile == rules ? Optional.empty() : Optional.of(worn), StationSupplyPlanning.prepare(profile, held, input.stock(), input.stores(),
+                        List.of(first, second), List.of(person), choice, tick).flatMap(StationSupplyOrder::maintenance), "only the later rules plan ahead");
         }
     }
 

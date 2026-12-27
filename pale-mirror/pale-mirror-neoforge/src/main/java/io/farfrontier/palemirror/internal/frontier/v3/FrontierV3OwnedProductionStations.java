@@ -298,7 +298,7 @@ final class FrontierV3OwnedProductionStations {
                     }
                     scheduleCurrent(current);
                     if (!receipt.accepted()) bindings.economicCompletionReady(handle.owner);
-                    if (!receipt.accepted() || current.canPrepare() || current.machine().operation().isEmpty() || current.machine().outputAdmission().isPresent()) ready.run();
+                    if (!receipt.accepted() || current.canPrepareNext() || current.machine().operation().isEmpty() || current.machine().outputAdmission().isPresent()) ready.run();
                 }
                 catch (CompletionException unavailable) {
                     if (!(unavailable.getCause() instanceof TimeoutException))
@@ -325,7 +325,7 @@ final class FrontierV3OwnedProductionStations {
             subscribeRepairTarget(state);
             if (!continuation.ready(level.getGameTime(), this::publicationSequence)) { scheduleCurrent(state); return; }
             continuation.consume("REVIEWING");
-            if (state.canPrepare() || state.machine().operation().isEmpty()) {
+            if (state.canPrepareNext() || state.machine().operation().isEmpty()) {
                 if (prepareSupply(level, environment, state, stock)) return;
                 if (state.machine().operation().isEmpty()) { reviewCurrent(level, state, stock); return; }
             }
@@ -461,7 +461,7 @@ final class FrontierV3OwnedProductionStations {
             if (home != null) bindings.economicClientReady(home.owner);
         }
         private boolean prepareSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, ProductionStationOwnerState state, ResourceStockState stock) {
-            if (state.supply().isPresent() || !state.canPrepare()) return false;
+            if (state.supply().isPresent() || !state.canPrepareNext()) return false;
             var economy = bindings.economies().get(state.home());
             if (economy == null || economy.state().isEmpty()) return false;
             var decision = economy.state().orElseThrow();

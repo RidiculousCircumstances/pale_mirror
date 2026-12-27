@@ -14,7 +14,16 @@ public final class StationSupplyPlanning {
     public static Optional<StationSupplyOrder> promisedOrder(ProductionStationOwnerState station, ResourceStockState stock) {
         return station.supply().or(() -> stock.allocations().plan().flatMap(plan -> plan.step(station.owner())
                 .flatMap(SettlementProductionPlan.Step::preparation)
-                .filter(order -> station.canPrepare() && order.sequence() == station.revision() + 1 && plan.authorizesPreparation(order))));
+                .filter(order -> station.canPrepareNext() && order.sequence() == station.revision() + 1 && plan.authorizesPreparation(order))));
+    }
+    /** Whether the town may plan the next work of this station now. */
+    public static boolean accepts(FrontierRuleset rules, ProductionStationOwnerState station) {
+        return rules.goodsTrade().supplyPlanning().fillsStations() ? station.canPrepareNext() : station.canPrepare();
+    }
+    /** A tool cannot be finished while the last one still lies where it would go. */
+    private static boolean awaitsCollection(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order) {
+        return station.machine().operation().filter(operation -> operation.inputCustody() instanceof ProductionOperation.RepairInput
+                || !(rules.production().require(order.recipe()).outcome() instanceof ProductionRecipeOutcome.Fungible)).isPresent();
     }
     public record Staffing(int target, Map<SubjectId, Long> timeToOutput) {
         public Staffing { timeToOutput = Map.copyOf(timeToOutput); }
@@ -39,7 +48,8 @@ public final class StationSupplyPlanning {
         if (readyForOrder(rules, station, stock, equipment, speed, tick, arrived, order)) return OptionalLong.of(tick);
         if (order.maintenance().isPresent() || rules.production().require(order.recipe()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED
                 || !stock.allocations().retains(station.owner(), order.output()) || station.pending().isPresent()
-                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent()) return OptionalLong.empty();
+                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent()
+                || awaitsCollection(rules, station, order)) return OptionalLong.empty();
         var recipe = rules.production().require(order.recipe());
         if (recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
                 ? StationOutputCapacity.remaining(stock.resources(), station.station(), station.home(), recipe.product().itemKind()) < recipe.product().quantity()
@@ -223,6 +233,7 @@ public final class StationSupplyPlanning {
             Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrivedSupplies, StationSupplyOrder order) {
         if (!stock.allocations().retains(station.owner(), order.output())
                 || station.machine().operation().filter(operation -> !operation.transformed()).isPresent() || station.pending().isPresent()
+                || awaitsCollection(rules, station, order)
                 || suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick,
                     order.maintenance().isEmpty() ? arrivedSupplies : List.of(), order).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
@@ -357,7 +368,7 @@ public final class StationSupplyPlanning {
     static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand,
             long tick, long forecastHeat, StationDecision.Sink trace) {
-        if (!station.canPrepare()) return Optional.empty();
+        if (!accepts(rules, station)) return Optional.empty();
         for (var request : demand.requests()) {
             var recipe = request.recipe();
             var workplace = ProductionWorkplace.find(demand.workplaces(), station.station().id(), recipe.id().value(),
@@ -384,7 +395,7 @@ public final class StationSupplyPlanning {
             // already hold all ingredients in its INPUT port. executableBatches
             // below checks its current materials and heat before admission.
             if (!rules.production().supports(station.station(), recipe)) continue;
-            if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
+            if (!rules.goodsTrade().supplyPlanning().fillsStations() && station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
             int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), Math.min(request.batches(), selectedBatches), speed, tick, 0, trace);

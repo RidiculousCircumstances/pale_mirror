@@ -108,7 +108,7 @@ final class SettlementWorkshops {
     }
 
     private Optional<StationSupplyOrder> preparation(ProductionStationOwnerState state) {
-        if (state.supply().isPresent() || !state.canPrepare()) return Optional.empty();
+        if (state.supply().isPresent() || !state.canPrepareNext()) return Optional.empty();
         var economy = owners.economy();
         var allocations = owners.stock().allocations();
         return economy.production().filter(plan -> plan.sequence() == economy.productionAdmitted()

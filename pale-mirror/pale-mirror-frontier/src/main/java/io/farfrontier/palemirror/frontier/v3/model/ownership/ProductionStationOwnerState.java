@@ -38,8 +38,7 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
                 || worker.isPresent() && machine.operation().isEmpty()) throw new IllegalArgumentException("station state has a foreign machine, producer or worker relationship");
         supply.ifPresent(value -> {
             if (!value.producer().equals(owner) || value.maintenance().filter(item -> !item.economicOwnerId().equals(home)).isPresent() || pending.isPresent()
-                    || machine.operation().filter(operation -> !dispatchOnly(machine) || value.maintenance().isPresent()
-                        || operation.outputId().equals(value.output())).isPresent())
+                    || machine.operation().filter(operation -> !collecting(machine) || operation.outputId().equals(value.output())).isPresent())
                 throw new IllegalArgumentException("station supply overlaps active manufacture");
         });
         worker.ifPresent(value -> {
@@ -65,9 +64,9 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
      * A different manufacture, active work or already staged order never does. */
     public Changed prepared(StationSupplyOrder order, Optional<Changed> basis) {
         boolean sameDispatch = basis.filter(plan -> plan.supply().equals(Optional.of(order)) && order.sequence() == plan.expectedRevision() + 1)
-                .filter(plan -> dispatchOnly(plan.machine()) && (machine.equals(plan.machine())
+                .filter(plan -> collecting(plan.machine()) && (machine.equals(plan.machine())
                     || machine.equals(plan.machine().release(plan.machine().operation().orElseThrow().id())))).isPresent();
-        if (!canPrepare() || machine.operation().isPresent() && order.maintenance().isPresent() || !order.producer().equals(owner)
+        if (!canPrepareNext() || !order.producer().equals(owner)
                 || order.sequence() != revision + 1 && !sameDispatch) throw new IllegalArgumentException("station cannot replace its supply order");
         return new Changed(revision, machine, worker, pending, nextReviewTick, Optional.of(order));
     }
@@ -75,6 +74,14 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
      * successor while dispatch keeps ownership of the previous output. */
     public boolean canPrepare() {
         return supply.isEmpty() && pending.isEmpty() && (machine.operation().isEmpty() || dispatchOnly(machine));
+    }
+    /** The same for a finished tool: it lies in OUTPUT until somebody collects it, and the next work can already be supplied.
+     * Whether a town plans so far ahead is up to its rules; the next tool is started only when the last one has left. */
+    public boolean canPrepareNext() {
+        return supply.isEmpty() && pending.isEmpty() && (machine.operation().isEmpty() || collecting(machine));
+    }
+    private static boolean collecting(ProductionStations.Machine machine) {
+        return machine.outputAdmission().isEmpty() && machine.operation().filter(ProductionOperation::transformed).isPresent();
     }
     public Optional<Changed> withdrawUnbacked(ResourceAllocationState allocations) {
         return supply.filter(order -> !allocations.retains(owner, order.output()))

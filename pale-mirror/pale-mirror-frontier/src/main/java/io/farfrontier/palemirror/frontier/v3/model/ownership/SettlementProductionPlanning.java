@@ -113,11 +113,11 @@ public final class SettlementProductionPlanning {
             var prior = state.supply().filter(order -> stock.allocations().retains(state.owner(), order.output()))
                     .or(() -> stock.allocations().plan().flatMap(plan -> plan.step(state.owner()))
                             .flatMap(SettlementProductionPlan.Step::preparation)
-                            .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1
+                            .filter(order -> StationSupplyPlanning.accepts(rules, state) && order.sequence() == state.revision() + 1
                                     && stock.allocations().acceptsPreparation(order)))
                     .or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
                     .flatMap(SettlementProductionPlan.Step::preparation)
-                    .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1))
+                    .filter(order -> StationSupplyPlanning.accepts(rules, state) && order.sequence() == state.revision() + 1))
                     // An unstarted ordinary order is not permanent ownership of
                     // this workplace. Follow today's selected production chain;
                     // machine work and exact-item maintenance close separately.
@@ -141,7 +141,7 @@ public final class SettlementProductionPlanning {
                     Map.of(), Optional.empty(), stock, living, couriers, demand, food, stations, stores, tick));
             var order = priorOrders.get(state.owner());
             if (order != null) retained.add(order.output());
-            if (order == null && state.canPrepare())
+            if (order == null && StationSupplyPlanning.accepts(rules, state))
                 order = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick, forecastFuel.availableHeat(), trace)
                         .filter(proposed -> proposed.maintenance().isEmpty() || repairTargets.add(proposed.output())).orElse(null);
             if (order != null) steps.add(step(rules, state, order.output(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,

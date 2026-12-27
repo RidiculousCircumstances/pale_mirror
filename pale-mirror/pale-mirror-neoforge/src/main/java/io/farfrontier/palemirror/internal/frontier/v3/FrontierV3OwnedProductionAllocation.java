@@ -1061,7 +1061,7 @@ final class FrontierV3OwnedProductionAllocation {
         // unused advisory reservation irrevocable. Reconcile cleanup only.
         var remaining = current && physicalBasisCurrent ? programme.remaining() : Map.<String, Long>of();
         var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
-        boolean open = input.stations().stream().anyMatch(station -> station.canPrepare()
+        boolean open = input.stations().stream().anyMatch(station -> StationSupplyPlanning.accepts(input.rules(), station)
                 && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                 && choice.advice().demand().requests().stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0
                     && input.rules().production().supports(station.station(), request.recipe())));
@@ -1319,7 +1319,7 @@ final class FrontierV3OwnedProductionAllocation {
         return input.rules().production().recipes().stream().anyMatch(recipe ->
                 (remaining.getOrDefault(recipe.id().value(), 0L) == 0 || expired)
                 && targets.getOrDefault(recipe.product().itemKind(), 0L) > stock.getOrDefault(recipe.product().itemKind(), 0)
-                && input.stations().stream().anyMatch(station -> station.canPrepare()
+                && input.stations().stream().anyMatch(station -> StationSupplyPlanning.accepts(input.rules(), station)
                     && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                     && input.rules().production().supports(station.station(), recipe)));
     }
@@ -1851,7 +1851,7 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), stations.stream().map(ProductionStationOwnerState::station).toList(),
+                        StationSupplyPlanning.accepts(bootstrap.ruleset(), station) ? station.revision() : -1L)).toList(), stations.stream().map(ProductionStationOwnerState::station).toList(),
                 List.of(input.incoming(), input.shipment()), sourcing.basis(),
                 SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections(),
                 HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()), input.sourcePursuits(), input.materialTransits(), input.sourceWorkerBasis());

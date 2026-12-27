@@ -216,7 +216,7 @@ public final class ProductionMaterialContinuation {
             } else if (producer instanceof ProductionMaterialProgramme.Station binding) {
                 var station = stations.get(binding.station());
                 if (station == null) failure = "STATION_MISSING";
-                else if (!station.canPrepare() && completion.isEmpty() && (order.isEmpty() || station.machine().operation().filter(value -> !value.transformed()).isPresent()))
+                else if (!StationSupplyPlanning.accepts(input.rules(), station) && completion.isEmpty() && (order.isEmpty() || station.machine().operation().filter(value -> !value.transformed()).isPresent()))
                     failure = "CURRENT_COMPLETION_REQUIRES_RECONCILIATION";
                 else if (running && station.machine().operation().filter(value -> value.materialsPresent(input.stock().resources())).isEmpty())
                     failure = "CURRENT_COMPLETION_INPUT_LOST";

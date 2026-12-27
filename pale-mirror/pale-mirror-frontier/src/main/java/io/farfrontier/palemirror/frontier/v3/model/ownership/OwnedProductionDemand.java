@@ -1615,7 +1615,7 @@ public final class OwnedProductionDemand {
             if (!upstream.contains(event.id()) || fulfilled.getOrDefault(event.id(), 0L) >= event.output()
                     || !(programme.producers().get(event.id()) instanceof ProductionMaterialProgramme.Station binding)) continue;
             var station = input.stations().stream().filter(value -> value.owner().subject().equals(binding.station())).findFirst().orElse(null);
-            if (station == null || !station.canPrepare() || effectiveOrder(station).isPresent()) continue;
+            if (station == null || !StationSupplyPlanning.accepts(input.rules(), station) || effectiveOrder(station).isPresent()) continue;
             var recipe = input.rules().production().require(new ProductionRecipe.Id(binding.recipe()));
             if (StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers()) == 0
                     && recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) continue;
@@ -2454,7 +2454,7 @@ public final class OwnedProductionDemand {
     }
     private static String unavailable(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int batches, int speed, long tick, long futureHeat) {
-        if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !rules.production().supports(station.station(), recipe)) return "STATION_BUSY_OR_INCOMPATIBLE";
+        if (!StationSupplyPlanning.accepts(rules, station) || station.machine().outputAdmission().isPresent() || !rules.production().supports(station.station(), recipe)) return "STATION_BUSY_OR_INCOMPATIBLE";
         var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return "MATERIALS";
         if (!recipe.requiresCombustion()) return null;
         var available = new TreeMap<>(OwnedStockAvailability.stored(stock, stores)); var resources = stock.resources(); var home = stock.owner().subject();
