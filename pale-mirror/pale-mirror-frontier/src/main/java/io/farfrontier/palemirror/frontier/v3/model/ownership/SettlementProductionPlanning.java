@@ -186,6 +186,7 @@ public final class SettlementProductionPlanning {
         allocation.retainPickups(candidates, commitments);
         var ready = new HashSet<SubjectId>();
         var staged = new HashSet<SubjectId>();
+        var barred = new HashSet<SubjectId>();
         for (var step : candidates) {
             if (step.phase() == SettlementProductionPlan.Phase.DISPATCH || step.phase() == SettlementProductionPlan.Phase.RESTOCK) continue;
             if (step.phase() == SettlementProductionPlan.Phase.WORK) {
@@ -208,8 +209,11 @@ public final class SettlementProductionPlanning {
             long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
             long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
             if (order.maintenance().isPresent() && step.fuelPort().isPresent()) backed -= station.machine().burnRemaining(tick);
+            var leftover = leftoverFuel(rules, step, station, stock, couriers, perBatch, tick);
+            if (!leftover.isEmpty()) allocation.topUpOnly(step.id(), leftover);
             var supplied = allocation.prepare(step, recipe, limit,
                     couriers, perBatch, backed, trace);
+            if (supplied.isEmpty() && !leftover.isEmpty()) { barred.add(step.id()); continue; }
             if (supplied.isEmpty()) {
                 boolean repairCapacity = order.maintenance().isPresent() && restorations.contains(recipe.product().itemKind());
                 if (limit > 0 && allocation.stageInputs(step, recipe, limit, couriers, perBatch, backed, repairCapacity, forecastFuel)) {
@@ -235,7 +239,7 @@ public final class SettlementProductionPlanning {
                 .filter(job -> !job.pendingPickup() || job.cargo() instanceof LogisticsJob.Materials material && !material.trip().gathered().isEmpty())
                 .flatMap(job -> job.economicUse().stream()).map(EconomicResourceUse::step).collect(java.util.stream.Collectors.toCollection(HashSet::new));
         stock.access().values().forEach(access -> access.economicUse().ifPresent(use -> delivering.add(use.step())));
-        var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
+        var executable = candidates.stream().filter(step -> !barred.contains(step.id())).filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
                 || ready.contains(step.id()) || staged.contains(step.id()) || allocation.hasPickup(step.id()) || delivering.contains(step.id())
                 || execution.continuing().contains(step.id())
                 || retained.contains(step.id()) && step.preparation().orElseThrow().maintenance().isPresent())
@@ -338,6 +342,21 @@ public final class SettlementProductionPlanning {
                 || station.supply().filter(order::equals).isEmpty() || remaining.getOrDefault(order.recipe().value(), 0L) < 1) return false;
         var here = demand.workplaces().stream().filter(work -> work.station().equals(station.station().id())).toList();
         return here.isEmpty() || here.stream().anyMatch(work -> work.recipe().equals(order.recipe().value()));
+    }
+
+    /** Fuel lying in the hearth that cannot heat even one batch. Without more of its kind the order is released,
+     * and the couriers empty the place for another fuel. */
+    private static Set<String> leftoverFuel(FrontierRuleset rules, SettlementProductionPlan.Step step, ProductionStationOwnerState station,
+            ResourceStockState stock, Collection<LogisticsJob> couriers, long perBatch, long tick) {
+        if (rules.labour().commonWork().isEmpty() || step.fuelPort().isEmpty()) return Set.of();
+        var port = step.fuelPort().orElseThrow(); var held = new TreeSet<String>(); long heat = station.machine().burnRemaining(tick);
+        for (var fuel : step.fuels().entrySet()) {
+            int count = present(stock, port, fuel.getKey());
+            if (count == 0) continue;
+            held.add(fuel.getKey());
+            heat = Math.addExact(heat, Math.multiplyExact(fuel.getValue(), count + incoming(couriers, step.id(), station.owner(), port, fuel.getKey())));
+        }
+        return heat >= perBatch ? Set.of() : held;
     }
 
     /** A small shift of the forecast is no reason to undo goods already on their way. The begun order keeps its place

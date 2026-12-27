@@ -3345,6 +3345,37 @@ class OwnedProductionDemandTest {
         assertEquals(Map.of("exact 1", 1L, "exact 5", 1L, "exact 40", 1L, "shared 1", 1L, "shared 5", 3L, "shared 40", 8L), carried);
     }
 
+    /** One plank lay in a hearth for five days: too little for a batch, and no charcoal could be put beside it. */
+    @Test void aScrapOfFuelIsToppedUpOrClearedAway() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15");
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var oven = station("fuel_scrap", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var kept = new TreeMap<Integer, Boolean>();
+        for (int planksStored : new int[] {0, 12}) {
+            var goods = new TreeMap<>(Map.of("minecraft:wheat", 12, "minecraft:charcoal", 8));
+            if (planksStored > 0) goods.put("minecraft:oak_planks", planksStored);
+            var held = batchStock(goods, Map.of("minecraft:oak_planks", 1));
+            var demand = OwnedProductionDemand.calculateDomestic(new OwnedProductionDemand.Input(rules, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 4L), List.of(), 0, new SupplyPlanningWindow(24000)),
+                    SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var economy = guardEconomy(0);
+            var plan = SettlementProductionPlanning.choose(rules, economy, held.stock(), held.stores(), List.of(), List.of(worker), household,
+                    List.of(oven), List.of(), demand, 0);
+            var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow(() -> new AssertionError(diagnostic(demand)));
+            var ledger = held.stock().resources();
+            var scrap = ledger.accounts().get(new SubjectId("custody:batch-1"));
+            var hearth = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+            ledger = ledger.transferToNewAccount(scrap.id(), new CustodyAccount(ContainerResourceAccounts.id(hearth), hearth, scrap.lotQuantities(), Map.of()));
+            var stock = OwnedStockFixtures.fresh(STOCK, ledger, held.stock().controllers()).apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            var again = SettlementProductionPlanning.choose(rules, economy, stock, held.stores(), List.of(), List.of(worker), household,
+                    List.of(oven.prepared(order).apply(oven)), List.of(), demand, 0);
+            kept.put(planksStored, again.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent());
+        }
+        assertEquals(Map.of(0, false, 12, true), kept);
+    }
+
     /** With several broken hoes each forecast named another one, and the smith repaired none. */
     @Test void aBegunRepairIsNotExchangedForAnotherWornTool() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

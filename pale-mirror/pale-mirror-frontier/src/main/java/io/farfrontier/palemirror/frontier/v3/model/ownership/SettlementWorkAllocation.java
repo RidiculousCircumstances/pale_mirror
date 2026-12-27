@@ -20,6 +20,7 @@ final class SettlementWorkAllocation {
     private final Set<SubjectId> fuelPickups = new HashSet<>();
     private final Map<SubjectId, SettlementProductionPlan.Step> resized = new HashMap<>();
     private Optional<Set<String>> feedstock = Optional.empty();
+    private final Map<SubjectId, Set<String>> occupied = new HashMap<>();
 
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
         this(stock, stores, managed, List.of());
@@ -56,6 +57,8 @@ final class SettlementWorkAllocation {
      * that cannot get it yet burns what the store already holds, except the materials of the selected chain;
      * the plan restores the reserve afterwards. */
     void burnStored(Set<String> materials) { feedstock = Optional.of(Set.copyOf(materials)); }
+    /** A few pieces in the hearth cannot finish a batch, yet they bar every other kind: only more of the same helps. */
+    void topUpOnly(SubjectId step, Set<String> kinds) { occupied.put(step, Set.copyOf(kinds)); }
     List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
     boolean hasPickup(SubjectId step) { return pickups.contains(step); }
 
@@ -333,7 +336,8 @@ final class SettlementWorkAllocation {
         var reserved = step.fuels().keySet().stream().filter(item -> budget.reserved(use(step, port, item)) > 0).min(String::compareTo);
         var present = step.fuels().keySet().stream().filter(item -> SettlementProductionPlanning.present(stock, port, item) > 0).min(String::compareTo);
         var candidates = step.fuels().keySet().stream()
-                .filter(kind -> plannedFuels.isEmpty() || plannedFuels.orElseThrow().contains(kind)).sorted(Comparator
+                .filter(kind -> plannedFuels.isEmpty() || plannedFuels.orElseThrow().contains(kind))
+                .filter(kind -> occupied.getOrDefault(step.id(), Set.of(kind)).contains(kind)).sorted(Comparator
                 .comparing((String kind) -> (plannedFuels.isPresent() || step.phase() == SettlementProductionPlan.Phase.SUPPLY) && present.filter(kind::equals).isEmpty())
                 .thenComparing(kind -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(kind -> kind)).toList();
         for (String kind : candidates) {
@@ -357,7 +361,7 @@ final class SettlementWorkAllocation {
      * admission verifies the first fuel and an actually arrived second cargo. */
     private Map<String, Long> mixedFuel(SettlementProductionPlan.Step step, Map<String, Long> materials, long missing) {
         var selected = selectedFuelQuantities(step).orElse(Map.of());
-        if (selected.size() < 2 || step.fuelPort().isEmpty()) return Map.of();
+        if (selected.size() < 2 || step.fuelPort().isEmpty() || occupied.containsKey(step.id())) return Map.of();
         var port = step.fuelPort().orElseThrow();
         var retained = new HashSet<String>();
         step.fuels().keySet().forEach(kind -> { if (budget.covered(use(step, port, kind)) > 0) retained.add(kind); });
