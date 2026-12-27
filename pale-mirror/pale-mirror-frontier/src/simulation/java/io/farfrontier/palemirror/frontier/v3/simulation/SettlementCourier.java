@@ -159,10 +159,13 @@ final class SettlementCourier extends SettlementWork {
         var stock = owners.stock();
         if (capacity(id, image(id)).remaining(stock.resources(), (ResourceCustody.Container) portion.destinationCustody(), portion.itemKind())
                 >= portion.quantity()) return Receiving.READY;
-        var fuel = place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port
-                ? StationFuelReceiving.decide(opening.stations.get(port.spec().id()), stock.resources(), place,
-                        Optional.ofNullable(host.fuelRequirements.get(port.spec().id())), opening.state.world.ruleset().production(), queue.dispatch().tick())
-                : StationFuelReceiving.Decision.ORDINARY;
+        var fuel = StationFuelReceiving.Decision.ORDINARY;
+        if (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port) {
+            var station = opening.stations.get(port.spec().id()); var required = Optional.ofNullable(host.fuelRequirements.get(port.spec().id()));
+            var catalog = opening.state.world.ruleset().production(); long tick = queue.dispatch().tick();
+            fuel = job.phase() == LogisticsJob.Phase.TAKE ? StationFuelReceiving.beforePickup(station, stock.resources(), place, required, catalog, tick)
+                    : StationFuelReceiving.decide(station, stock.resources(), place, required, catalog, tick);
+        }
         if (fuel == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY)
             return new Receiving(LogisticsReview.Receiving.CAPACITY, false, Optional.empty());
         if (job.phase() == LogisticsJob.Phase.TAKE) return new Receiving(LogisticsReview.Receiving.READY, true, Optional.empty());

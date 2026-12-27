@@ -13,8 +13,18 @@ public final class StationFuelReceiving {
                     station.supply().map(StationSupplyOrder::output));
         }
     }
-    public record Requirement(Plan plan, long requiredHeat) {
-        public Requirement { Objects.requireNonNull(plan); if (requiredHeat < 0) throw new IllegalArgumentException("invalid producer fuel requirement"); }
+    /** {@code firstBatchHeat} is what the hearth needs to begin; zero leaves it undeclared, as under older rules. */
+    public record Requirement(Plan plan, long requiredHeat, long firstBatchHeat) {
+        public Requirement { Objects.requireNonNull(plan); if (requiredHeat < 0 || firstBatchHeat < 0) throw new IllegalArgumentException("invalid producer fuel requirement"); }
+        public Requirement(Plan plan, long requiredHeat) { this(plan, requiredHeat, 0); }
+        static Requirement read(FrontierRuleset rules, ProductionStationOwnerState station, int speed, long tick) {
+            var order = station.supply().orElse(null);
+            var recipe = order != null ? rules.production().require(order.recipe()) : station.machine().operation()
+                    .filter(operation -> !operation.transformed()).map(operation -> rules.production().require(operation.recipeId())).orElse(null);
+            return new Requirement(Plan.read(station), recipe == null ? 0 : ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe,
+                    station.machine(), order == null ? 1 : order.batches(), speed, tick, 0),
+                    recipe == null || order == null || rules.labour().commonWork().isEmpty() ? 0 : ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed));
+        }
     }
     public enum Decision { ORDINARY, WAIT_FOR_CAPACITY, SELECT_STORAGE }
 
@@ -23,12 +33,23 @@ public final class StationFuelReceiving {
         if (delivery.direction() != ActorContainerItemOrder.Direction.PLACE || !(delivery.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)
                 || port.port() != ActorContainerItemOrder.StationPort.FUEL || !port.spec().equals(station.station())
                 || catalog.fuels().stream().noneMatch(fuel -> fuel.itemKind().equals(delivery.portion().itemKind()))) return Decision.ORDINARY;
-        return decide(station, stock, delivery.portion().itemKind(), requirement, catalog, tick);
+        return decide(station, stock, delivery.portion().itemKind(), requirement, catalog, tick, true);
+    }
+    /** The same question before the fuel is taken. A cargo at the hearth can complete a short batch, a cargo
+     * still in the store cannot: a scrap that never burns would keep its courier waiting for ever. */
+    public static Decision beforePickup(ProductionStationOwnerState station, FungibleResourceLedger stock,
+            ActorContainerItemOrder delivery, Optional<Requirement> requirement, ProductionCatalog catalog, long tick) {
+        return decide(station, stock, delivery, requirement, catalog, tick) == Decision.ORDINARY ? Decision.ORDINARY
+                : decide(station, stock, delivery.portion().itemKind(), requirement, catalog, tick, false);
     }
     /** A need is published on the same terms its courier meets at the source;
      * otherwise a refused pickup is offered again at once. */
     static Decision decide(ProductionStationOwnerState station, FungibleResourceLedger stock, String kind,
             Optional<Requirement> requirement, ProductionCatalog catalog, long tick) {
+        return decide(station, stock, kind, requirement, catalog, tick, false);
+    }
+    private static Decision decide(ProductionStationOwnerState station, FungibleResourceLedger stock, String kind,
+            Optional<Requirement> requirement, ProductionCatalog catalog, long tick, boolean loaded) {
         var account = stock.accounts().get(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (account == null) return Decision.ORDINARY;
         var kinds = new HashSet<String>();
@@ -51,7 +72,9 @@ public final class StationFuelReceiving {
             // A supplied successor must be able to consume the old fuel with
             // its present inputs. Another delivery cannot be the prerequisite
             // for releasing the courier already occupying this delivery slot.
-            canConsume = station.pending().isEmpty() && station.supply().filter(order -> order.maintenance().isEmpty())
+            long heat = backed;
+            canConsume = (loaded || current.filter(value -> value.firstBatchHeat() > heat).isEmpty())
+                    && station.pending().isEmpty() && station.supply().filter(order -> order.maintenance().isEmpty())
                     .filter(order -> {
                         var recipe = catalog.require(order.recipe());
                         return recipe.requiresCombustion() && order.readyBatch(recipe, stock, station.station(), station.home()).isPresent();

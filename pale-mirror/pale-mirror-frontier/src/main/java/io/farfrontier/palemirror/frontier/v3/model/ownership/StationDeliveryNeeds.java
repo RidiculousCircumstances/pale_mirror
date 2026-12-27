@@ -92,12 +92,7 @@ public final class StationDeliveryNeeds {
             int speed, long tick, List<CargoDeliveryNeed> needs) {
         if (state.station().fuelSlot().isEmpty() || speed < 1) return needs;
         var fuel = state.station().custody(ActorContainerItemOrder.StationPort.FUEL);
-        var order = state.supply().orElse(null);
-        var recipe = order != null ? rules.production().require(order.recipe()) : state.machine().operation()
-                .filter(operation -> !operation.transformed()).map(operation -> rules.production().require(operation.recipeId())).orElse(null);
-        long required = recipe == null ? 0 : ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, state.machine(),
-                order == null ? 1 : order.batches(), speed, tick, 0);
-        var requirement = Optional.of(new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(state), required));
+        var requirement = Optional.of(StationFuelReceiving.Requirement.read(rules, state, speed, tick));
         return needs.stream().filter(need -> need.materialDestination().filter(fuel::equals).isEmpty()
                 || !(need.payload() instanceof CargoDeliveryNeed.Material material)
                 || StationFuelReceiving.decide(state, stock.resources(), material.kind(), requirement, rules.production(), tick)

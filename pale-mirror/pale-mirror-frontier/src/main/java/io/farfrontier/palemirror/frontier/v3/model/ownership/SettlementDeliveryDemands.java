@@ -61,12 +61,7 @@ public final class SettlementDeliveryDemands {
             var facility = FrontierWorldStateSupport.settlement(input.bootstrap(), station.home()).structures().stream().filter(value -> value.id().equals(station.station().facilityId())).findFirst().orElseThrow();
             int speed = speeds.getOrDefault(station.station().id(), 1000);
             long fuelFloor = food.map(value -> HouseholdFuelDemand.nextLoadBurnTicks(input.bootstrap().ruleset(), value, resources, stations, station, stores, speed)).orElse(0L);
-            var order = station.supply().orElse(null);
-            var recipe = order != null ? input.bootstrap().ruleset().production().require(order.recipe()) : station.machine().operation()
-                    .filter(operation -> !operation.transformed()).map(operation -> input.bootstrap().ruleset().production().require(operation.recipeId())).orElse(null);
-            long required = recipe == null ? 0 : ProductionFuelPolicy.requiredBurnTicks(input.bootstrap().ruleset().workCatalog(), recipe,
-                    station.machine(), order == null ? 1 : order.batches(), speed, tick, 0);
-            heat.put(station.station().id(), new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), required));
+            heat.put(station.station().id(), StationFuelReceiving.Requirement.read(input.bootstrap().ruleset(), station, speed, tick));
             int nextBatches = food.map(value -> HouseholdFoodBuffer.nextBatches(input.bootstrap().ruleset(), value, resources, stations, station, stores)).orElse(0);
             var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
                     input.bootstrap().ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));

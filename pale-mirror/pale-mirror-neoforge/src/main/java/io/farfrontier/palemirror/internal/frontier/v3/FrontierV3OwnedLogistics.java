@@ -524,7 +524,7 @@ final class FrontierV3OwnedLogistics {
                         receivingState = receivingApproachWait;
                     if (onwardReadiness == FrontierV3FollowingApproach.Readiness.REACHABLE
                             && job.cargo() instanceof LogisticsJob.Materials material) {
-                        var capacity = receivingCapacity(material.trip().place(), level.getGameTime());
+                        var capacity = receivingCapacity(material.trip().place(), job.pendingPickup(), level.getGameTime());
                         onwardReadiness = capacity.readiness();
                         if (onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING) receivingState = capacity.waiting();
                     }
@@ -766,7 +766,7 @@ final class FrontierV3OwnedLogistics {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
                     level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
         }
-        private FrontierV3ReceivingCapacity.Result receivingCapacity(ActorContainerItemOrder place, long tick) {
+        private FrontierV3ReceivingCapacity.Result receivingCapacity(ActorContainerItemOrder place, boolean beforePickup, long tick) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
             var receiver = (ResourceCustody.Container) portion.destinationCustody();
             var read = stock.state().orElseThrow();
@@ -776,8 +776,10 @@ final class FrontierV3OwnedLogistics {
                     () -> {
                         if (!(place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)) return false;
                         var station = bindings.stations().get(port.spec().id());
-                        return station != null && station.state().map(value -> StationFuelReceiving.decide(value, read.resources(), place,
-                                Optional.ofNullable(fuelRequirements.get(port.spec().id())), bootstrap.ruleset().production(), tick))
+                        var required = Optional.ofNullable(fuelRequirements.get(port.spec().id())); var catalog = bootstrap.ruleset().production();
+                        return station != null && station.state().map(value -> beforePickup
+                                ? StationFuelReceiving.beforePickup(value, read.resources(), place, required, catalog, tick)
+                                : StationFuelReceiving.decide(value, read.resources(), place, required, catalog, tick))
                                 .filter(value -> value == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY).isPresent();
                     });
         }

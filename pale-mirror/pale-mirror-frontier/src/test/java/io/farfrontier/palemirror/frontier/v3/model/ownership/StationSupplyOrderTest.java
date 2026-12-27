@@ -162,6 +162,12 @@ class StationSupplyOrderTest {
         assertEquals(StationFuelReceiving.Decision.WAIT_FOR_CAPACITY, StationFuelReceiving.decide(station, ledger, place, Optional.of(requirement), RULES.production(), 0));
         assertEquals(StationFuelReceiving.Decision.WAIT_FOR_CAPACITY, StationFuelReceiving.decide(station, ledger, place, Optional.empty(), RULES.production(), 0),
                 "a restored active receiver awaits its first requirement publication rather than interpreting missing observation as cancellation");
+        var scrap = new StationFuelReceiving.Requirement(requirement.plan(), requirement.requiredHeat(), Long.MAX_VALUE);
+        assertEquals(StationFuelReceiving.Decision.WAIT_FOR_CAPACITY, StationFuelReceiving.beforePickup(station, ledger, place, Optional.of(requirement), RULES.production(), 0));
+        assertEquals(StationFuelReceiving.Decision.SELECT_STORAGE, StationFuelReceiving.beforePickup(station, ledger, place, Optional.of(scrap), RULES.production(), 0),
+                "fuel that cannot begin a batch never leaves the hearth, so nobody waits for it at the store");
+        assertEquals(StationFuelReceiving.Decision.WAIT_FOR_CAPACITY, StationFuelReceiving.decide(station, ledger, place, Optional.of(scrap), RULES.production(), 0),
+                "a cargo at the hearth completes the batch together with the scrap");
         var accountsAfterTake = new HashMap<>(ledger.accounts());
         var depotAccount = ContainerResourceAccounts.id(new ResourceCustody.Container(STORE));
         var departed = accountsAfterTake.remove(depotAccount); var carry = new SubjectId("custody:all-alternative-fuel");
