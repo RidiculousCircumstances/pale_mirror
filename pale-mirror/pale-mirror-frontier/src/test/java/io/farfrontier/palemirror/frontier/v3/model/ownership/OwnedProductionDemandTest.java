@@ -3345,6 +3345,38 @@ class OwnedProductionDemandTest {
         assertEquals(Map.of("exact 1", 1L, "exact 5", 1L, "exact 40", 1L, "shared 1", 1L, "shared 5", 3L, "shared 40", 8L), carried);
     }
 
+    /** With several broken hoes each forecast named another one, and the smith repaired none. */
+    @Test void aBegunRepairIsNotExchangedForAnotherWornTool() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var forge = station("begun_repair", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var kept = new TreeMap<String, Boolean>();
+        for (var profile : List.of("r14", "r15")) for (int damage : new int[] {130, 12}) {
+            var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-" + profile);
+            var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+            var f = batchStock(Map.of("minecraft:cobblestone", 8));
+            java.util.function.BiFunction<String, Integer, ExactEquipmentState> hoe = (name, worn) -> {
+                var tool = new ExactItemStack(new SubjectId("item:" + name), HOME, "minecraft:stone_hoe", 1,
+                        new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), name.equals("first") ? 20 : 21), new ItemCondition(131, worn));
+                return ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, tool.id()),
+                        tool, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+            };
+            var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+            java.util.function.Function<ExactEquipmentState, OwnedProductionDemand.Result> forecast = gear -> OwnedProductionDemand.calculate(
+                    new OwnedProductionDemand.Input(rules, HOME, f.stock(), f.stores(), needs, List.of(gear),
+                            household, List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000)));
+            var first = hoe.apply("first", 130); var second = hoe.apply("second", 130);
+            var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), f.stock(), f.stores(), List.of(first, second), List.of(worker), household,
+                    List.of(forge), List.of(), forecast.apply(first), 0);
+            var order = plan.step(forge.owner()).orElseThrow().preparation().orElseThrow();
+            var stock = f.stock().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            var again = SettlementProductionPlanning.choose(rules, guardEconomy(0), stock, f.stores(), List.of(hoe.apply("first", damage), second), List.of(worker), household,
+                    List.of(forge.prepared(order).apply(forge)), List.of(), forecast.apply(second), 0);
+            kept.put(profile + " " + damage, again.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isPresent());
+        }
+        assertEquals(Map.of("r14 130", false, "r14 12", false, "r15 130", true, "r15 12", false), kept);
+    }
+
     @Test void aTripForOneRepairBringsMaterialForTheNextOnes() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var forge = station("repair_trip", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);

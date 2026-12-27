@@ -124,7 +124,7 @@ public final class SettlementProductionPlanning {
                     .filter(order -> {
                         if (execution.continuing().contains(order.output()) || retainOrder(state, order, demand, stock)) return true;
                         if (stillWanted(rules, state, order, demand, remaining)) { carried.add(order.output()); return true; }
-                        return finishesBegun(rules, state, order, demand);
+                        return finishesBegun(rules, state, order, demand, equipment);
                     })
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
@@ -342,11 +342,14 @@ public final class SettlementProductionPlanning {
 
     /** A small shift of the forecast is no reason to undo goods already on their way. The begun order keeps its place
      * until this workplace has other work it can start now. It is served last, so the chosen chain
-     * takes its materials first, and an order left without materials is still released. */
+     * takes its materials first, and an order left without materials is still released. A begun repair is not exchanged
+     * for that of another worn tool either, while its own tool is still there in the same condition. */
     private static boolean finishesBegun(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
-            OwnedProductionDemand.Result demand) {
-        if (rules.labour().commonWork().isEmpty() || order.maintenance().isPresent() || station.supply().filter(order::equals).isEmpty()
-                || !(rules.production().require(order.recipe()).outcome() instanceof ProductionRecipeOutcome.Fungible)) return false;
+            OwnedProductionDemand.Result demand, List<ExactEquipmentState> equipment) {
+        if (rules.labour().commonWork().isEmpty() || station.supply().filter(order::equals).isEmpty()) return false;
+        if (order.maintenance().isPresent()) return equipment.stream().flatMap(item -> item.currentItem().stream())
+                .anyMatch(order::matchesMaintenance);
+        if (!(rules.production().require(order.recipe()).outcome() instanceof ProductionRecipeOutcome.Fungible)) return false;
         var here = demand.workplaces().stream().filter(work -> work.station().equals(station.station().id()))
                 .map(ProductionWorkplace::recipe).collect(java.util.stream.Collectors.toSet());
         return demand.requests().stream().noneMatch(request -> request.inputsReady() && !request.recipe().id().equals(order.recipe())
