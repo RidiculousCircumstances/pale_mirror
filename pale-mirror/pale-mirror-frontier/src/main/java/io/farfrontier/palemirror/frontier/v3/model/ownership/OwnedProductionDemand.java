@@ -1673,6 +1673,7 @@ public final class OwnedProductionDemand {
                 if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable, true);
                 serviceOptions.add(tool.itemKind(), tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
+            var worthMending = worthMending(deficit);
             for (var recipe : repairRecipes) {
                 var tool = input.rules().tools().require(recipe.product().itemKind());
                 if (!deficit.demand().supports(tool)) continue;
@@ -1686,6 +1687,7 @@ public final class OwnedProductionDemand {
                     if (state.retired() || state.nativePending()) continue;
                     var item = state.item();
                     if (!item.economicOwnerId().equals(input.home()) || !item.itemKind().equals(tool.itemKind()) || item.condition().damage() == 0
+                            || worthMending.filter(ids -> !ids.contains(item.id())).isPresent()
                             || !maintenanceCandidate(state, item, recipe, deficit.demand())) continue;
                     var eligible = compatibleStations.stream()
                             .filter(station -> maintenanceStationAvailable(input.equipment(), station.station(), item)).toList();
@@ -2356,6 +2358,37 @@ public final class OwnedProductionDemand {
                         && input.stations().stream().anyMatch(station -> station.station().maintenanceSlot().isPresent()
                             && input.rules().production().supports(station.station(), recipe)));
         }).count();
+    }
+    /** Tools worth taking to the workshop under the common choice of work. A mended tool is away from its trade for the
+     * whole plan, so one that still works goes only while the trade lacks wear, the most worn first and no more than
+     * the spent ones leave open. A trade short of hands' tools alone is helped by the spent ones: sending the good ones too left nobody
+     * able to cut the ripe crop. Empty under older rules, where any damaged tool may be offered. */
+    private Optional<Set<SubjectId>> worthMending(EquipmentStockProjection.Deficit deficit) {
+        if (input.rules().labour().commonWork().isEmpty()) return Optional.empty();
+        var demand = deficit.demand(); 
+        var spent = new TreeMap<SubjectId, long[]>(); var working = new TreeMap<SubjectId, long[]>();
+        for (var recipe : repairRecipes) {
+            var tool = input.rules().tools().require(recipe.product().itemKind());
+            if (!demand.supports(tool)) continue;
+            for (var state : input.equipment()) {
+                if (state.retired() || state.nativePending()) continue;
+                var item = state.item();
+                if (!item.economicOwnerId().equals(input.home()) || !item.itemKind().equals(tool.itemKind()) || item.condition().damage() == 0
+                        || !maintenanceCandidate(state, item, recipe, demand)) continue;
+                long before = demand.usableWear(tool, item.condition());
+                long gain = demand.usableWear(tool, ((ProductionRecipeOutcome.Repair) recipe.outcome()).repaired(item.condition())) - before;
+                if (gain <= 0) continue;
+                (before == 0 ? spent : working).merge(item.id(), new long[] {before, gain}, (a, b) -> a[1] >= b[1] ? a : b);
+            }
+        }
+        var result = new HashSet<>(spent.keySet());
+        long lacking = deficit.missingWear() - spent.values().stream().mapToLong(value -> value[1]).sum();
+        for (var entry : working.entrySet().stream().sorted(Comparator.comparingLong((Map.Entry<SubjectId, long[]> value) -> value.getValue()[0])
+                .thenComparing(Map.Entry::getKey)).toList()) {
+            if (lacking <= 0) break;
+            result.add(entry.getKey()); lacking -= entry.getValue()[1];
+        }
+        return Optional.of(result);
     }
     private boolean maintenanceCandidate(ExactEquipmentState state, ExactItemStack item, ProductionRecipe recipe, EquipmentDemand demand) {
         if (item.custody() instanceof InventoryCustody.Actor carrier)

@@ -1235,9 +1235,10 @@ class OwnedProductionDemandTest {
                 "only the replacement of the ordered repair was compared");
     }
 
-    private static ExactEquipmentState wornStoneHoe(String id, SubjectId store, int slot) {
+    private static ExactEquipmentState wornStoneHoe(String id, SubjectId store, int slot) { return wornStoneHoe(id, store, slot, 130); }
+    private static ExactEquipmentState wornStoneHoe(String id, SubjectId store, int slot, int damage) {
         var item = new ExactItemStack(new SubjectId(id), HOME, "minecraft:stone_hoe", 1,
-                new InventoryCustody.ContainerSlot(store, slot), new ItemCondition(131, 130));
+                new InventoryCustody.ContainerSlot(store, slot), new ItemCondition(131, damage));
         return ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
                 item, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
     }
@@ -3345,6 +3346,32 @@ class OwnedProductionDemandTest {
         assertEquals(Map.of("exact 1", 1L, "exact 5", 1L, "exact 40", 1L, "shared 1", 1L, "shared 5", 3L, "shared 40", 8L), carried);
     }
 
+    /** A plan short of two hoes sent every working one to the forge as well, and the ripe wheat stood uncut for days. */
+    @Test void aCrewShortOfHoesMendsTheSpentOnesAndKeepsCuttingWithTheRest() {
+        var crew = Map.of("good", 2, "spent", 130, "worn", 90);
+        assertEquals(Set.of("good", "spent", "worn"), mendable("frontier-v3-natural-solo-30-r14", crew, 4, 20), "older rules offer any damaged tool");
+        assertEquals(Set.of("spent"), mendable("frontier-v3-natural-solo-30-r15", crew, 4, 20));
+        assertEquals(Set.of("spent"), mendable("frontier-v3-natural-solo-30-r15", crew, 4, 200), "the spent one gives back the missing wear");
+        assertEquals(Set.of("worn"), mendable("frontier-v3-natural-solo-30-r15", Map.of("good", 2, "worn", 90), 3, 180), "a lack of wear takes the most worn one");
+        assertEquals(Set.of("good", "spent", "worn"), mendable("frontier-v3-natural-solo-30-r15", crew, 4, 2000));
+    }
+    private static Set<String> mendable(String ruleset, Map<String, Integer> hoes, int crew, int plannedWear) {
+        var rules = FrontierRulesets.installed(ruleset);
+        var f = batchStock(Map.of("minecraft:cobblestone", 40));
+        var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(24)
+                .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+        var household = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var forge = station("crew_hoes", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var gear = new ArrayList<ExactEquipmentState>();
+        for (var hoe : new TreeMap<>(hoes).entrySet())
+            gear.add(wornStoneHoe("item:hoe-" + hoe.getKey(), f.stores().getFirst().id(), 20 + gear.size(), hoe.getValue()));
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), crew, plannedWear, 100));
+        var offers = OwnedProductionDemand.prepareComparison(new OwnedProductionDemand.Input(rules, HOME, f.stock(), f.stores(), needs, gear, household,
+                        List.of(forge), workers, Map.of(), List.of(), 0, new SupplyPlanningWindow(96000)),
+                SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).portfolio().orElseThrow().alternative(0).serviceDemands();
+        return hoes.keySet().stream().filter(hoe -> offers.stream().flatMap(offer -> offer.optionLimits().keySet().stream())
+                .anyMatch(option -> option.startsWith("service:repair:item:hoe-" + hoe + "/"))).collect(java.util.stream.Collectors.toSet());
+    }
     /** One plank lay in a hearth for five days: too little for a batch, and no charcoal could be put beside it. */
     @Test void aScrapOfFuelIsToppedUpOrClearedAway() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
