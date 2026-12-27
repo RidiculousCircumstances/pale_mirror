@@ -604,7 +604,7 @@ final class FrontierV3ResidentEconomy {
                     var activity = meal(actor).filter(value -> value.activity().executionId().equals(hot.execution())).orElse(null);
                     var production = production(actor).filter(value -> value.admission().successor().equals(hot.execution())).orElse(null);
                     var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
-                    if (entity instanceof Villager resident && (activity != null && !FrontierV3MealContact.arrived(nativeLevel, resident, activity.activity(), activity.station())
+                    if (entity instanceof Villager resident && (activity != null && !FrontierV3MealContact.arrived(nativeLevel, resident, activity)
                             || production != null && !FrontierV3SemanticMovement.arrived(nativeLevel, resident, production.target()))) return false;
                     if (request instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder order) {
                         var source = stock.sources.get(order.containerEndpoint().containerId()); if (source == null) return false;

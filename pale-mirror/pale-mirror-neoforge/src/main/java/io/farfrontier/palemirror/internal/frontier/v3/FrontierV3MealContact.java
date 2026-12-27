@@ -17,9 +17,10 @@ final class FrontierV3MealContact {
             return seat.phase() == SeatUse.Phase.SEATED && seat.pendingBody().isEmpty()
                     && FrontierV3SeatProvider.find(seat.place().kind()).filter(provider -> provider.seated(seat, resident)).isPresent();
         }
-        return arrived(level, resident, meal.activity(), meal.station());
+        return standingAt(level, resident, meal.activity(), meal.station());
     }
-    static boolean arrived(ServerLevel level, Mob resident, ResidentMeal meal, SurfaceAnchor station) {
+    /** Standing contact only. A seated diner never satisfies it: gates on a retained meal use {@link #arrived}. */
+    static boolean standingAt(ServerLevel level, Mob resident, ResidentMeal meal, SurfaceAnchor station) {
         return meal.portable() && meal.destination() instanceof MealDestination.Here
                 ? FrontierV3SemanticMovement.at(level, resident, station) == SemanticTraversalArrival.Disposition.ARRIVED
                 : FrontierV3SemanticMovement.arrived(level, resident, station);

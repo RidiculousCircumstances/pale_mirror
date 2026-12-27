@@ -109,6 +109,30 @@ public final class FrontierV3SeatContactGameTests {
             helper.assertFalse(fixture.actor().isPassenger(), "the completed physical exit remains current"); helper.succeed();
         });
     }
+    /** A diner on its chair is at its meal; the standing contact alone would return every portion uneaten. */
+    @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
+    public static void seatedDinerIsAtItsMealWhileNoStandingContactExists(GameTestHelper helper) {
+        var fixture = chair(helper, true); var level = helper.getLevel(); var place = fixture.place();
+        var actor = fixture.authority().body().actorId(); var execution = fixture.authority().execution();
+        var account = new SubjectId("custody:seat-native-food");
+        var eating = new ResidentMeal(actor, place.home(), new ResidentFoodSource.Personal(actor, account, new ActorItemSlot.Pocket(0)), place.approach(),
+                new MealDestination.Seat(place.id()), account, new FoodPortion("minecraft:bread", 100, Map.of(new SubjectId("lot:seat-native-food"), 1)),
+                execution.activityOwnerId(), Optional.empty(), ResidentMeal.Phase.CONSUME, 0, Optional.empty(), Optional.empty(), Optional.empty(), execution);
+        var controller = new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, place.home());
+        var admission = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, execution.activityOwnerId(),
+                    ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var seated = SeatUse.reserve(execution, place, 0).changed(SeatUse.Action.ENTER, true, 0);
+        var meal = new SettlementActivityState.Meal(admission, eating, Optional.empty(), SettlementActivityState.Stage.ACTIVE, 0,
+                place.approach(), place.approach(), Optional.empty(), Optional.of(seated), 1);
+        helper.assertFalse(FrontierV3MealContact.standingAt(level, fixture.actor(), eating, meal.station()), "a passenger has no standing contact with its chair");
+        helper.assertTrue(FrontierV3MealContact.arrived(level, fixture.actor(), meal), "the mounted diner must be admitted to eat its carried portion");
+        fixture.actor().stopRiding();
+        helper.assertFalse(FrontierV3MealContact.arrived(level, fixture.actor(), meal), "a diner that left the chair is no longer at the seated meal");
+        helper.succeed();
+    }
     private record ContactSubject(Chair fixture, ResidentAuthorityState authority, ActorBodyOwnerState body, WorldBounds bounds) {}
     private static ContactSubject contact(GameTestHelper helper) {
         var fixture = chair(helper, false); var level = helper.getLevel(); var actor = fixture.authority().body().actorId();

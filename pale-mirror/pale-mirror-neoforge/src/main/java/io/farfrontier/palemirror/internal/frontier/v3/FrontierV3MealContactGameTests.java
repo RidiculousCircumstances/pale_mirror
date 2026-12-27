@@ -29,13 +29,13 @@ public final class FrontierV3MealContactGameTests {
         var actor=helper.spawnWithNoFreeWill(EntityType.VILLAGER,new Vec3(4.401588,31,5.259837));actor.setNoGravity(true);
         var here=meal(station,new MealDestination.Here(station));
         helper.assertTrue(!FrontierV3SemanticMovement.arrived(level,actor,station),"fixture must retain the observed off-centre pose");
-        helper.assertTrue(FrontierV3MealContact.arrived(level,actor,here,station),"personal consumption here must accept the real dry supported pose");
-        helper.assertTrue(!FrontierV3MealContact.arrived(level,actor,meal(station,new MealDestination.DiningArea(new SubjectId("facility:test"),"dining")),station),"assigned dining still needs exact station arrival");
-        helper.assertTrue(!FrontierV3MealContact.arrived(level,actor,here,station.offset(1,0,0)),"a neighbouring support is not the retained resting contact");
+        helper.assertTrue(FrontierV3MealContact.standingAt(level,actor,here,station),"personal consumption here must accept the real dry supported pose");
+        helper.assertTrue(!FrontierV3MealContact.standingAt(level,actor,meal(station,new MealDestination.DiningArea(new SubjectId("facility:test"),"dining")),station),"assigned dining still needs exact station arrival");
+        helper.assertTrue(!FrontierV3MealContact.standingAt(level,actor,here,station.offset(1,0,0)),"a neighbouring support is not the retained resting contact");
         level.setBlock(floor.above(),Blocks.STONE.defaultBlockState(),3);
-        helper.assertTrue(!FrontierV3MealContact.arrived(level,actor,here,station),"a colliding body cannot consume through the resting-contact gate");
+        helper.assertTrue(!FrontierV3MealContact.standingAt(level,actor,here,station),"a colliding body cannot consume through the resting-contact gate");
         level.setBlock(floor.above(),Blocks.AIR.defaultBlockState(),3);level.setBlock(floor,Blocks.AIR.defaultBlockState(),3);
-        helper.assertTrue(!FrontierV3MealContact.arrived(level,actor,here,station),"missing actual support must refuse the same meal");
+        helper.assertTrue(!FrontierV3MealContact.standingAt(level,actor,here,station),"missing actual support must refuse the same meal");
         actor.discard();helper.succeed();
     }
     private static ResidentMeal meal(SurfaceAnchor station, MealDestination destination) {
