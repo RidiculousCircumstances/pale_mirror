@@ -50,7 +50,7 @@ public final class FieldDevelopmentLand {
     private record Origin(SubjectId facilityId,List<SurfaceAnchor> starts) {
         private Origin { Objects.requireNonNull(facilityId);starts=List.copyOf(starts);if(starts.isEmpty())throw new IllegalArgumentException("field origin lacks a declared approach"); }
     }
-    private record Query(SubjectId home, ResourceSiteKind crop, int limit) { }
+    private record Query(SubjectId home, ResourceSiteKind crop, int limit, int need) { }
     private record SearchArea(SurfaceAnchor origin, int radius, List<SiteUseState.Area> parcels, boolean extended) {
         boolean permits(BlockPosition point) { return parcels.stream().anyMatch(parcel -> parcel.extent().contains(point)); }
         long distance(SurfaceAnchor surface) {
@@ -203,7 +203,11 @@ public final class FieldDevelopmentLand {
         }
     }
     public static Preparation prepare(Input state,SubjectId home,ResourceSiteKind crop,List<ResourceSite> fields,int limit) {
-        return new Preparation(state,home,crop,fields,limit);
+        return new Preparation(state,home,crop,fields,limit,limit);
+    }
+    /** {@code need} is all the new land this crop still wants: the district must have room for it, not just for this turn. */
+    public static Preparation prepare(Input state,SubjectId home,ResourceSiteKind crop,List<ResourceSite> fields,int limit,int need) {
+        return new Preparation(state,home,crop,fields,limit,Math.max(limit,need));
     }
     /** One immutable captured survey, resumed only by its owning advice. Cache
      * publication happens after the full discovery, never for a partial frontier. */
@@ -212,13 +216,13 @@ public final class FieldDevelopmentLand {
         private final SubjectId home;
         private final ResourceSiteKind cropKind;
         private final List<ResourceSite> fields;
-        private final int limit;
+        private final int limit, need;
         private boolean initialized;
         private Discovery discovery;
         private java.util.function.Function<List<FieldDevelopmentCell>,Survey> finish;
         private Survey completed;
-        private Preparation(Input state,SubjectId home,ResourceSiteKind crop,List<ResourceSite> fields,int limit) {
-            this.state=state;this.home=home;cropKind=crop;this.fields=List.copyOf(fields);this.limit=limit;
+        private Preparation(Input state,SubjectId home,ResourceSiteKind crop,List<ResourceSite> fields,int limit,int need) {
+            this.state=state;this.home=home;cropKind=crop;this.fields=List.copyOf(fields);this.limit=limit;this.need=need;
         }
         public Optional<Survey> advance(int workBudget) {
             if(workBudget<1)throw new IllegalArgumentException("empty land survey slice");
@@ -242,7 +246,7 @@ public final class FieldDevelopmentLand {
             var selectedOrigin=origin.orElseThrow();
             var search = SearchArea.select(state, home, selectedOrigin);
             if (search.parcels().isEmpty()) return new Survey(state, home, cropKind, fields, List.of(), origin);
-            var query = new Query(home,cropKind, limit);
+            var query = new Query(home,cropKind, limit, need);
             Facts retained;
             synchronized (LAND) { retained = LAND.get(query); }
             var currentRegional = geometry.regionalRevision();
@@ -275,7 +279,7 @@ public final class FieldDevelopmentLand {
             var footprint = regions(search, selectedOrigin);
             var regionalBlocks=KnownBlockReadWitness.regional(knowledge,footprint);
             var reads = new KnownBlockReadWitness.Recorder<NavigationBlockState>(knowledge, MAX_QUERY_READS);
-            discovery = new Discovery(state,cropKind,selectedOrigin,search,limit,regionalBlocks.isPresent()?knowledge:reads,geometry,redirect);
+            discovery = new Discovery(state,home,cropKind,selectedOrigin,search,limit,need,regionalBlocks.isPresent()?knowledge:reads,geometry,redirect);
             finish = cells -> {
                 Optional<Facts> evidence=Optional.empty();
                 var complete = regionalBlocks.or(reads::completed);
@@ -342,15 +346,26 @@ public final class FieldDevelopmentLand {
         private int walkExamined;
         private boolean walkLimitReached, surveyLimitReached;
         private final boolean redirect;
+        /** Present when the rules open land in whole plots. All suitable ground is then compared, not only the nearest. */
+        private final Optional<io.farfrontier.palemirror.frontier.v3.model.land.LandPlots.Rules> plots;
+        private final int share, need;
+        private final List<SurfaceAnchor> worked;
+        private final Set<SurfaceAnchor> suitable = new LinkedHashSet<>();
+        private boolean plotted;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
         }
-        private Discovery(Input state,ResourceSiteKind crop,Origin source,SearchArea search,int limit,
+        private Discovery(Input state,SubjectId home,ResourceSiteKind crop,Origin source,SearchArea search,int limit,int need,
                 KnownBlockGeometry<NavigationBlockState> knowledge,PedestrianRouteGeometry geometry, boolean redirect) {
             this.redirect = redirect;
             this.state=state;this.crop=crop;starts=source.starts();this.search=search;this.limit=limit;
-            this.knowledge=knowledge;this.geometry=geometry;
+            this.knowledge=knowledge;this.geometry=geometry;this.need=need;
+            var work = state.bootstrap().ruleset().labour().commonWork();
+            plots = search.extended() && !redirect ? work.map(value -> value.plots()) : Optional.empty();
+            share = work.map(value -> value.fieldShare()).orElse(1);
+            worked = plots.isEmpty() ? List.of() : state.resourceSites().siteIdsIn(home).stream().sorted()
+                    .flatMap(id -> state.resourceSites().cycle(id).layout().cells().stream()).map(ResourceFieldLayout.Cell::workstation).toList();
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();
             radius=search.radius();searchBudget=Math.min(65536,Math.multiplyExact(rules.maximumCells(),4));
             x=search.origin().x()-radius;z=search.origin().z()-radius;
@@ -370,6 +385,15 @@ public final class FieldDevelopmentLand {
                     var finished = result.orElseThrow();
                     walkExamined += finished.examined();
                     walkLimitReached |= finished.exhausted();
+                    if (plotted && finished.selected().isEmpty()) {
+                        // Nobody can walk to that district. Any nearer ground is better than none.
+                        plotted = false; checks.put("UNREACHABLE_PLOTS", 1L);
+                        flood = null; observedCandidates.clear();
+                        suitable.stream().sorted(observedCandidates.comparator()).filter(this::workable).limit(limit).forEach(observedCandidates::add);
+                        if (observedCandidates.isEmpty()) { completed = List.of(); return Optional.of(completed); }
+                        beginFlood();
+                        continue;
+                    }
                     if (search.extended() && finished.exhausted() && finished.selected().isEmpty() && pendingParcels == null) {
                         beginParcelSurvey();
                         return Optional.empty();
@@ -380,6 +404,7 @@ public final class FieldDevelopmentLand {
                 workBudget--;
                 if (surveyingParcels) {
                     if (!surfaces.hasNext() && !hasParcelColumn()) {
+                        choosePlots();
                         if (observedCandidates.isEmpty()) { completed=List.of(); return Optional.of(completed); }
                         surveyingParcels = false;
                         beginFlood();
@@ -388,7 +413,8 @@ public final class FieldDevelopmentLand {
                         var surface = surfaces.next();
                         // Only the nearest candidates guide the walk. Once they are found, asking whether someone
                         // can stand on a farther one cannot change them, and that question is the costly part.
-                        if (candidateInParcel(surface).isPresent() && (observedCandidates.size() < limit
+                        if (plots.isPresent()) { if (candidateInParcel(surface).isPresent()) suitable.add(surface); }
+                        else if (candidateInParcel(surface).isPresent() && (observedCandidates.size() < limit
                                 || observedCandidates.comparator().compare(surface, observedCandidates.last()) < 0)) {
                             if (geometry.knowsSupport(surface) && geometry.clearStation(surface)) {
                                 observedCandidates.add(surface);
@@ -427,6 +453,27 @@ public final class FieldDevelopmentLand {
                 }
             }
             return Optional.empty();
+        }
+        /** Whether someone can stand on a cell is the costly question, so it is asked only of the chosen plots. Ground that
+         * fails it is withdrawn and the plots are compared again. */
+        private void choosePlots() {
+            if (plots.isEmpty()) return;
+            List<SurfaceAnchor> chosen = List.of();
+            for (int round = 0; round < 8; round++) {
+                chosen = io.farfrontier.palemirror.frontier.v3.model.land.LandPlots.choose(plots.orElseThrow(), share, search.origin(), suitable, worked, need, limit);
+                var refused = chosen.stream().filter(cell -> !workable(cell)).toList();
+                if (refused.isEmpty()) break;
+                refused.forEach(suitable::remove);
+                chosen = chosen.stream().filter(suitable::contains).toList();
+            }
+            observedCandidates.addAll(chosen); plotted = !chosen.isEmpty();
+            checks.put("PLOT_CELLS", (long) chosen.size());
+            if (chosen.isEmpty()) suitable.stream().sorted(observedCandidates.comparator()).filter(this::workable).limit(limit).forEach(observedCandidates::add);
+        }
+        private boolean workable(SurfaceAnchor surface) {
+            if (geometry.knowsSupport(surface) && geometry.clearStation(surface)) return true;
+            checks.merge("WORK_CONTACT_UNKNOWN_OR_BLOCKED", 1L, Long::sum);
+            return false;
         }
         private void beginParcelSurvey() {
             flood = null;
@@ -474,8 +521,9 @@ public final class FieldDevelopmentLand {
                         : distances.computeIfAbsent(surface, from -> hints.stream().mapToLong(from::manhattanDistance).min().orElseThrow()))
                         .thenComparingLong(search.origin()::manhattanDistance);
             }
-            flood=new ReachableSurfaceArea.Search(geometry,starts,search.origin(),radius,nearby?limit:Math.min(limit,accepted.size()),
+            flood=new ReachableSurfaceArea.Search(geometry,starts,search.origin(),radius,plotted?observedCandidates.size():nearby?limit:Math.min(limit,accepted.size()),
                     searchBudget,surface->{
+                        if (plotted && !observedCandidates.contains(surface)) return false;
                         var cell=candidateInParcel(surface);
                         if(cell.isEmpty() || !geometry.clearStation(surface))return false;
                         accepted.put(surface,cell.orElseThrow());return true;

@@ -162,7 +162,9 @@ final class SettlementFields {
                 turns.add(queue.dispatch());
                 publish(owner.landAnswered(true, publication));
                 audit.add(Map.of("tick", queue.dispatch().tick(), "declarations", owner.fields().declarations().size(),
-                        "grants", owner.grants().size(), "revision", owner.revision()));
+                        "grants", owner.grants().size(), "revision", owner.revision(),
+                        "cells", layouts().values().stream().flatMap(layout -> layout.cells().stream())
+                                .map(cell -> List.of(cell.crop().x(), cell.crop().z())).toList()));
                 observeDetachedColumns();
                 changed.run();
             });

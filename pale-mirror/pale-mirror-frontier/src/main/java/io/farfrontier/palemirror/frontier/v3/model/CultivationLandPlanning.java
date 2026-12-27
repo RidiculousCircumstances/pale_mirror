@@ -46,7 +46,35 @@ public final class CultivationLandPlanning {
         int area = owner.fields().cycles().values().stream().mapToInt(field -> field.layout().cells().size()).sum();
         int limit = workers.isEmpty() || missing == 0 && consumption.compareTo(Rate.ZERO) == 0 ? 0 : Math.min(rules.maximumNewCells(), Math.max(0, rules.maximumCells() - area));
         workerCount = workers.size(); storeCount = storagePositions.size(); newCellLimit = limit;
-        survey = FieldDevelopmentLand.prepare(input, owner.owner().subject(), crop, fields, limit);
+        survey = FieldDevelopmentLand.prepare(input, owner.owner().subject(), crop, fields, limit, limit == 0 ? 0 : need(rules));
+    }
+    /** New cells this crop still wants beyond its own, in whole development turns so that a small change of demand does
+     * not repeat the land search. */
+    private int need(io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationRules rules) {
+        var own = fields.stream().flatMap(field -> field.layout().cells().stream()).map(ResourceFieldLayout.Cell::crop).toList();
+        var sample = own.stream().filter(cell -> input.yield(crop, cell) > 0).findFirst();
+        if (sample.isEmpty()) return rules.maximumNewCells() * 2;
+        long period = 1_000L * input.bootstrap().ruleset().residentLife().dayTicks();
+        long one = forecast.renewal(new FieldSupplyCapacity.Cell(sample.orElseThrow(),
+                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false), true, crop)).over(period);
+        long missingCells = Math.max(0, Math.ceilDiv(renewalWanted().over(period), Math.max(1, one)) - own.size());
+        long turns = Math.max(1, Math.ceilDiv(missingCells, rules.maximumNewCells()));
+        return (int) Math.min(rules.maximumCells(), turns * rules.maximumNewCells());
+    }
+    private long horizon() {
+        var policy = input.bootstrap().ruleset(); long day = policy.residentLife().dayTicks();
+        long stability = Math.multiplyExact((long) policy.fields().cultivation().orElseThrow().stableDemandDays(), day);
+        // Demand stability governs investment, not the biological deadline.
+        // Use the same registered economic horizon as supply assessment so a
+        // viable slow crop is not excluded before a farmer can be appointed.
+        return Math.max(stability, policy.goodsTrade().supplyPlanning().economics()
+                .map(economics -> Math.multiplyExact(day, economics.horizonDays())).orElse(day));
+    }
+    /** Standing crop capacity must renew the consumed flow. A finite reserve
+     * deficit adds recovery work over the already registered horizon; these
+     * potential rates never become ready stock or dated incoming supplies. */
+    private Rate renewalWanted() {
+        return consumption.compareTo(Rate.ZERO) == 0 ? Rate.ZERO : consumption.plus(Rate.of(missing, horizon()));
     }
     public boolean geometryInputsUnchanged(FrontierWorldState before, FrontierWorldState after) {
         return proof != null && proof.geometryInputsUnchanged(before, after);
@@ -81,17 +109,8 @@ public final class CultivationLandPlanning {
                     input.yield(crop, cell.crop()), forecast.lead(source), false, false, forecast.renewal(source)));
         }
         boolean safe = missing == 0 && consumption.compareTo(Rate.ZERO) == 0;
-        var policy = input.bootstrap().ruleset(); long day = policy.residentLife().dayTicks();
-        long stability = Math.multiplyExact((long) rules.stableDemandDays(), day);
-        // Demand stability governs investment, not the biological deadline.
-        // Use the same registered economic horizon as supply assessment so a
-        // viable slow crop is not excluded before a farmer can be appointed.
-        long horizon = Math.max(stability, policy.goodsTrade().supplyPlanning().economics()
-                .map(economics -> Math.multiplyExact(day, economics.horizonDays())).orElse(day));
-        // Standing crop capacity must renew the consumed flow. A finite reserve
-        // deficit adds recovery work over the already registered horizon; these
-        // potential rates never become ready stock or dated incoming supplies.
-        requiredRenewal = consumption.compareTo(Rate.ZERO) == 0 ? Rate.ZERO : consumption.plus(Rate.of(missing, horizon));
+        long horizon = horizon();
+        requiredRenewal = renewalWanted();
         var decision = new CultivationAreaPlanner().plan(new CultivationAreaPlanner.Request(missing, missing, horizon, missing > 0, safe,
                 rules, candidates, rules.maximumNewCells(), requiredRenewal));
         var next = owner.fields();
