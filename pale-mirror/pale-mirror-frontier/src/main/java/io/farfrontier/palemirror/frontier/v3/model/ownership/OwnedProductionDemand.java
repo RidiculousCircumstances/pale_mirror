@@ -1046,7 +1046,9 @@ public final class OwnedProductionDemand {
     }
     private ProductionChainAllocation.ProcessStock localStock(ProductionStationOwnerState station) {
         var materials = port(station, ActorContainerItemOrder.StationPort.INPUT);
+        // Where towns plan ahead, a finished tool waiting to be collected does not close its workshop.
         if (station.machine().operation().filter(ProductionOperation::transformed).isPresent()
+                && !(input.rules().goodsTrade().supplyPlanning().fillsStations() && station.awaitsCollection())
                 && (station.machine().outputAdmission().isPresent()
                     || station.machine().operation().orElseThrow().inputCustody() instanceof ProductionOperation.RepairInput))
             return new ProductionChainAllocation.ProcessStock(station.station().id().value(), materials,

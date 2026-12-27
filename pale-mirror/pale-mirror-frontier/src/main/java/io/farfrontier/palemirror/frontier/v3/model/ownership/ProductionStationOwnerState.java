@@ -80,6 +80,8 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
     public boolean canPrepareNext() {
         return supply.isEmpty() && pending.isEmpty() && (machine.operation().isEmpty() || collecting(machine));
     }
+    /** Finished work lies in OUTPUT and nothing but its collection is left to do. */
+    public boolean awaitsCollection() { return pending.isEmpty() && collecting(machine); }
     private static boolean collecting(ProductionStations.Machine machine) {
         return machine.outputAdmission().isEmpty() && machine.operation().filter(ProductionOperation::transformed).isPresent();
     }

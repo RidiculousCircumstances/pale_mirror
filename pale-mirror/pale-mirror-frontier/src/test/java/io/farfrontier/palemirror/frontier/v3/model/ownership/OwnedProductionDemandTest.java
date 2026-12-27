@@ -1593,6 +1593,16 @@ class OwnedProductionDemandTest {
                 assertEquals(profile == rules ? Optional.empty() : Optional.of(worn), StationSupplyPlanning.prepare(profile, held, input.stock(), input.stores(),
                         List.of(first, second), List.of(person), choice, tick).flatMap(StationSupplyOrder::maintenance), "only the later rules plan ahead");
         }
+        var later = FrontierRulesets.installed("frontier-v3-natural-solo-30-r16");
+        for (var state : List.of(held, staged)) {
+            var facts = new OwnedProductionDemand.Input(later, HOME, input.stock(), input.stores(), needs, List.of(first, second), household,
+                    List.of(state), List.of(person), Map.of(), List.of(), tick, new SupplyPlanningWindow(96000));
+            var choice = OwnedProductionDemand.calculateDomestic(facts, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var plan = SettlementProductionPlanning.choose(later, guardEconomy(0), input.stock(), input.stores(), List.of(first, second),
+                    List.of(person), household, List.of(state), List.of(), choice, tick);
+            var next = plan.steps().stream().flatMap(step -> step.preparation().stream()).flatMap(order -> order.maintenance().stream()).toList();
+            assertEquals(state == held ? List.of(worn) : List.of(), next, () -> "the forge plans one repair ahead, never two: " + diagnostic(choice));
+        }
     }
 
     @Test void aLateRepairStillRestoresWorkBeyondTheFirstUnreachableDate() {
