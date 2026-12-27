@@ -65,6 +65,42 @@ public final class FrontierV3FurnitureNavigationGameTests {
         });
     }
 
+    /** The bedroom under a roof of town 1: a carpet, then a low step beside the bed, both under upper slabs with five hundredths to spare. */
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 180)
+    public static void aPlaceUnderASlopingRoofIsReachedWhenTheBodyFitsUnderIt(GameTestHelper helper) {
+        var level = helper.getLevel();
+        for (int x = 3; x <= 9; x++) for (int z = 3; z <= 7; z++) for (int y = 0; y <= 5; y++)
+            level.setBlock(helper.absolutePos(new BlockPos(x, 30 + y, z)), (y == 0 || z != 5 && y < 4 ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 3);
+        var roof = Blocks.SPRUCE_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP);
+        var step = helper.absolutePos(new BlockPos(7, 31, 5));
+        level.setBlock(step, Blocks.SPRUCE_SLAB.defaultBlockState(), 3); level.setBlock(step.west(), Blocks.BLACK_CARPET.defaultBlockState(), 3);
+        for (int x = 0; x <= 1; x++) level.setBlock(step.west(x).above(2), roof, 3);
+        Villager actor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5, 31, 5.5));
+        var beside = SurfaceAnchor.at(step.getX(), step.getY(), step.getZ()); var out = helper.absolutePos(new BlockPos(4, 30, 5));
+        var scope = new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(step.getX() - 4, step.getZ() - 2, 7, 5));
+        var profile = io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER;
+        helper.runAfterDelay(1, () -> {
+            FrontierV3BodyObservation.refreshGroundContact(level, actor);
+            for (var target : java.util.List.of(beside, SurfaceAnchor.at(out.getX(), out.getY(), out.getZ()))) {
+                var goal = FrontierV3GoalNavigation.Goal.station(target, scope);
+                for (int turn = 0; turn < 150 && !FrontierV3SemanticMovement.arrived(level, actor, target); turn++) {
+                    var result = FrontierV3GoalNavigation.pursueUnmodeled(level, actor, goal, profile);
+                    helper.assertTrue(result.status() != FrontierV3GoalNavigation.Status.BLOCKED, "the body fits under the roof: " + result + "; position=" + actor.position());
+                    FrontierV3GoalNavigation.advanceAtEntityBoundary(actor); actor.aiStep();
+                }
+                helper.assertTrue(FrontierV3SemanticMovement.arrived(level, actor, target), "walks to the bedside and back out: " + actor.position());
+                FrontierV3GoalNavigation.stop(actor);
+            }
+            // A full block at the head leaves no such room.
+            for (int x = 0; x <= 1; x++) level.setBlock(step.west(x).above(2), Blocks.STONE.defaultBlockState(), 3);
+            var feet = new BlockPos(beside.x(), beside.y() + 1, beside.z());
+            var refused = FrontierV3PedestrianTraffic.query(level, actor, feet, scope, Optional.of(profile), io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy.ORDINARY);
+            helper.assertTrue(refused.path() == null || !refused.path().canReach(), "nobody walks with the head inside the roof");
+            actor.discard(); helper.succeed();
+        });
+    }
+
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 180)
     public static void overhangingStairSeatOccupantCanLeaveTheTableForThePassage(GameTestHelper helper) {

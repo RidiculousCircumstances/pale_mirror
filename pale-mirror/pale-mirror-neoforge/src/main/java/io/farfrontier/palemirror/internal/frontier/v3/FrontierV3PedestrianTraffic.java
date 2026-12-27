@@ -394,6 +394,15 @@ final class FrontierV3PedestrianTraffic {
                 }
                 return retained;
             }
+            /** Minecraft reads headroom in whole blocks and refuses the place beside a bed under a sloping roof.
+             * When only the cell at the head is taken, the actual body decides whether it fits there. */
+            @Override public java.util.Set<PathType> getPathTypeWithinMobBB(PathfindingContext context, int x, int y, int z) {
+                var types = super.getPathTypeWithinMobBB(context, x, y, z);
+                if (entityWidth == 1 && entityHeight == 2 && entityDepth == 1 && types.contains(PathType.BLOCKED)
+                        && getPathType(context, x, y, z) != PathType.BLOCKED && getPathType(context, x, y + 1, z) == PathType.BLOCKED
+                        && clearance.stands(new BlockPos(x, y, z))) types.remove(PathType.BLOCKED);
+                return types;
+            }
             @Override public PathType getPathTypeOfMob(PathfindingContext context, int x, int y, int z, Mob mob) {
                 BlockPos feet = new BlockPos(x, y, z);
                 // Vanilla also asks this for headroom, not only standing nodes. Task

@@ -11,11 +11,19 @@ import net.minecraft.world.phys.Vec3;
  * Living pedestrians remain the traffic owner's concern, never solid terrain. */
 final class FrontierV3PathClearance {
     private static final double SAMPLE_DISTANCE = 0.25;
+    /** Anything thicker is a block to climb, which the search gives a node of its own. */
+    private static final double THICKEST_COVER = 0.25;
     private FrontierV3PathClearance() { }
 
     static Vec3 point(ServerLevel level, Mob actor, BlockPos node) {
         double offset = (int) (actor.getBbWidth() + 1.0F) * 0.5;
-        return new Vec3(node.getX() + offset, FrontierV3LoadedWorld.ready(level, node) ? WalkNodeEvaluator.getFloorLevel(level, node) : node.getY(), node.getZ() + offset);
+        return new Vec3(node.getX() + offset, FrontierV3LoadedWorld.ready(level, node) ? floor(level, node) : node.getY(), node.getZ() + offset);
+    }
+    /** Minecraft counts the block below as the floor and forgets a carpet lying on it, inside the node's own cell. */
+    private static double floor(ServerLevel level, BlockPos node) {
+        var cover = level.getBlockState(node).getCollisionShape(level, node);
+        double top = cover.isEmpty() ? 0 : cover.max(net.minecraft.core.Direction.Axis.Y), floor = WalkNodeEvaluator.getFloorLevel(level, node);
+        return top > 0 && top <= THICKEST_COVER ? Math.max(floor, node.getY() + top) : floor;
     }
     static boolean path(ServerLevel level, Mob actor, Path path) {
         if (path == null || path.getNodeCount() > FrontierV3PhysicalPathPolicy.MAX_PATH_NODES) return false;
@@ -78,6 +86,8 @@ final class FrontierV3PathClearance {
             if (floors.size() < MAX_POINTS) floors.put(node.immutable(), value);
             return value;
         }
+        /** Whether the body fits upright on this node's own floor. */
+        boolean stands(BlockPos node) { var at = point(node); return sweep(at, at); }
         boolean edge(BlockPos from, BlockPos to) { return edge(from, to, false); }
         boolean edge(BlockPos from, BlockPos to, boolean departing) {
             if (!departing) return move(point(from), point(to));
