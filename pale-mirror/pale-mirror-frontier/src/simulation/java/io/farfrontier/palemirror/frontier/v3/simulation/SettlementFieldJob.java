@@ -178,7 +178,7 @@ final class SettlementFieldJob extends SettlementWork {
         var rules = world.ruleset();
         var advice = CultivationWorkSelection.Advice.calculate(opening.production(owners.economy(), stock, forest.state(), farm, mines.state(), at));
         var batch = advice.batches().getOrDefault(kind, new OwnedCropDemand.DeliveryBatch(64, 64));
-        var missing = advice.missing().getOrDefault(kind, 0L);
+        var missing = CultivationProductionRequests.wanted(rules, farm, stock, actor, advice.missing().getOrDefault(kind, 0L));
         var dispatch = OwnedCropDemand.dispatch(farm, stock, opening.state.storage, kind, batch, actor);
         var tools = opening.equipment();
         var readiness = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);

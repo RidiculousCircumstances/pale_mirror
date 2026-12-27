@@ -41,6 +41,19 @@ class CropDispatchCohortTest {
                 "ordinary buffer refill does not dispatch less than a consumer recipe");
     }
 
+    @Test void aHomeWithBreadWaitsForAWholeLoadAndAHungryOneDoesNot() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15"); long day = rules.residentLife().dayTicks();
+        var production = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var fed = new HouseholdFoodDemand.Demand(300, 240, 900, 900, SupplyReservePlanner.Rate.of(180, day), 0);
+        var hungry = new HouseholdFoodDemand.Demand(300, 241, 900, 900, SupplyReservePlanner.Rate.of(180, day), 0);
+        var whole = OwnedCropDemand.deliveryBatches(rules, production, fed).get(ResourceSiteKind.WHEAT_FIELD);
+        assertEquals(whole.minimum(), whole.load());
+        assertEquals(1, OwnedCropDemand.deliveryBatches(rules, production, hungry).get(ResourceSiteKind.WHEAT_FIELD).load());
+        var before = OwnedCropDemand.deliveryBatches(FrontierRulesets.installed("frontier-v3-natural-solo-30-r14"), production, fed).get(ResourceSiteKind.WHEAT_FIELD);
+        assertEquals(1, before.load(), "earlier rules keep their behaviour");
+    }
+
     @Test void aSubRecipeReserveGapDoesNotRecallACompletePocket() {
         var actor = new SubjectId("resident:ready");
         for (int buffer : List.of(72, 95)) {

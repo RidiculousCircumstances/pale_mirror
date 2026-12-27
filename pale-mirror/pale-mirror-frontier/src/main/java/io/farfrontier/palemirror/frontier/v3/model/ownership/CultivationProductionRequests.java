@@ -61,6 +61,22 @@ public final class CultivationProductionRequests {
                 - plan.supply().preferredPurchaseQuantities().getOrDefault(witness.item(), 0L)));
         return Math.max(selected, lacking - done);
     }
+    /** What a farmer already carrying some crop still lacks for a load worth the walk to the store. Under the common
+     * choice of work a started load is finished from the ripe crop at hand, even when the others have meanwhile
+     * covered the demand: otherwise a whole crew leaves the field with one or two cells each. */
+    public static long unfinishedLoad(FrontierRuleset rules, CultivationOwnerState owner, ResourceStockState stock, SubjectId actor) {
+        var job = owner.jobs().get(actor);
+        if (job == null || rules.labour().commonWork().isEmpty()) return 0;
+        var lot = rules.goodsTrade().supplyPlanning().collectionLots().get(owner.fields().declarations().get(job.site()).kind().resourceKind());
+        var cargo = stock.resources().accounts().get(job.cargoAccount());
+        if (lot == null || cargo == null) return 0;
+        int held = cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        return held == 0 ? 0 : Math.max(0, lot - held);
+    }
+    /** The crop this farmer has a reason to cut now: the settlement's shortage or the rest of a started load. */
+    public static long wanted(FrontierRuleset rules, CultivationOwnerState owner, ResourceStockState stock, SubjectId actor, long missing) {
+        return Math.max(missing, unfinishedLoad(rules, owner, stock, actor));
+    }
     public static Set<SubjectId> activeWorkers(CultivationOwnerState owner, ResourceStockState stock) {
         return owner.jobs().values().stream().filter(job -> job.work().isPresent() || job.stock().isPresent()
                 || Optional.ofNullable(stock.resources().accounts().get(job.cargoAccount()))
@@ -131,6 +147,9 @@ public final class CultivationProductionRequests {
     /** A boundary may wait/select only actual accepted harvest work. Existing
      * partial work and cargo have their own continuation before this check. */
     public static boolean harvestAvailable(CultivationOwnerState owner, ResourceStockState stock, SubjectId site) {
+        return harvestAvailable(owner, stock, site, false);
+    }
+    static boolean harvestAvailable(CultivationOwnerState owner, ResourceStockState stock, SubjectId site, boolean finishingLoad) {
         var declaration = owner.fields().declarations().get(site);
         if (declaration == null) return false;
         var cycle = owner.fields().cycle(site);
@@ -139,7 +158,7 @@ public final class CultivationProductionRequests {
                 .collect(java.util.stream.Collectors.toSet());
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
-            if (witness.crop() != declaration.kind() || allowance(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) continue;
+            if (witness.crop() != declaration.kind() || !finishingLoad && allowance(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) continue;
             long limit = quotedCellLimit(cycle.layout(), witness.layouts().get(site));
             if (cycle.layout().cells().stream().anyMatch(cell -> cell.id().value() < limit
                     && !occupied.contains(cell.id()) && !owner.fields().hasPendingCellMutation(site, cell.id())
@@ -204,7 +223,8 @@ public final class CultivationProductionRequests {
                     else {
                         quotedRate = ToolWorkRate.combine(
                                 witness.minimumWorkerSpeed(), speeds.stream().mapToInt(Integer::intValue).min().orElseThrow());
-                        if (allowance(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
+                        if (allowance(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())
+                                && unfinishedLoad(rules, owner, stock, worker.id()) == 0) reason = AdmissionReason.QUOTA_PENDING;
                         else return new Admission(Optional.of(request.use()), rate < quotedRate
                                 ? AdmissionReason.ADMITTED_WITH_RATE_DRIFT : AdmissionReason.ADMITTED, rate, quotedRate, cellLimit);
                     }

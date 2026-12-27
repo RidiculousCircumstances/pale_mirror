@@ -190,7 +190,9 @@ abstract class SettlementWork {
             if (!policy.admits(person.authority(), request)) throw new IllegalStateException("resident refused submitted work admission");
             var pending = new ResidentAuthorityEvent.Opened(request).apply(person.authority());
             if (request instanceof ResidentAuthorityChange.Release) {
-                if (openStock() || body().travel().isPresent() || implement != null && (item().reservation().isPresent()
+                if (openStock() || body().travel().isPresent() || implement != null && (item().reservation()
+                        // Another resident may have taken the tool this one came for.
+                        .filter(claim -> claim.activity().successor().actorId().equals(actor)).isPresent()
                         || item().item().custody().equals(new InventoryCustody.Actor(actor))))
                     throw new IllegalStateException("resident cannot leave before custody settles");
                 vacancy();

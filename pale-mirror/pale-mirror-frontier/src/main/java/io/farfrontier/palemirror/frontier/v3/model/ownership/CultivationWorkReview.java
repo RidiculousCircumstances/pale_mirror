@@ -562,7 +562,8 @@ public final class CultivationWorkReview {
         if (ordinaryWork && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
                 && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item())
                 && (CultivationStart.preparationAvailable(state, job.site())
-                    || harvestDemand && CultivationProductionRequests.harvestAvailable(state, stock, job.site())))
+                    || harvestDemand && CultivationProductionRequests.harvestAvailable(state, stock, job.site(),
+                            CultivationProductionRequests.unfinishedLoad(rules, state, stock, job.actor()) > 0)))
             return FieldBoundary.SELECT_CELL;
         return held > 0 ? FieldBoundary.DELIVER : FieldBoundary.RETURN_TOOL;
     }

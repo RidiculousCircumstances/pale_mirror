@@ -67,10 +67,12 @@ public final class OwnedCropDemand {
                 .thenComparingLong(crop -> Objects.requireNonNull(deadlines.get(crop), "crop lacks its declared economic deadline"));
     }
     /** Dispatch against the consumer's current buffer, not whether this worker
-     * delivered once earlier. Several producers may together complete a batch. */
-    public record DeliveryBatch(int minimum, int buffer) {
+     * delivered once earlier. Several producers may together complete a batch.
+     * {@code load} is the least one farmer carries: a kitchen that has bread does not need its last item fetched. */
+    public record DeliveryBatch(int minimum, int buffer, int load) {
+        public DeliveryBatch(int minimum, int buffer) { this(minimum, buffer, 1); }
         public DeliveryBatch {
-            if (minimum < 1 || minimum > 64 || buffer < minimum)
+            if (minimum < 1 || minimum > 64 || buffer < minimum || load < 1 || load > minimum)
                 throw new IllegalArgumentException("invalid crop replenishment batch");
         }
     }
@@ -103,7 +105,7 @@ public final class OwnedCropDemand {
             else switch (job.phase()) {
                 case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, SELECT_CELL, TO_CELL, WORK, EFFECT, ACKNOWLEDGE -> {
                     producers++;
-                    if (job.phase() == CultivationJob.Phase.SELECT_CELL && held > 0) ready.put(job.actor(), held);
+                    if (job.phase() == CultivationJob.Phase.SELECT_CELL && held >= batch.load()) ready.put(job.actor(), held);
                 }
                 case SELECT_STORE, TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING -> { }
             }
@@ -117,7 +119,7 @@ public final class OwnedCropDemand {
         int replenishment = replenishmentLoad(batch, remaining, producers);
         var selected = dispatchProducers(batch, staged, committed, ready, replenishment);
         int quantity = admittedDepartures.contains(actor) || selected.contains(actor) ? 1
-                : restart > 0 && selected.isEmpty() ? restart : full;
+                : restart > 0 && selected.isEmpty() ? Math.max(restart, batch.load()) : full;
         return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, downstream, quantity);
     }
     /** Physical crop already at a domestic consumer or in its loaded delivery.
@@ -237,7 +239,8 @@ public final class OwnedCropDemand {
                         .mapToInt(group -> group.quantity()).sum();
                 if (input > 0) quantity = Math.min(quantity, input);
             }
-            quantity = harvestLot(rules, crop, quantity, food);
+            int recipe = quantity;
+            quantity = harvestLot(rules, crop, recipe, food);
             long target = quantity;
             if (crop == ResourceSiteKind.WHEAT_FIELD) {
                 long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
@@ -245,7 +248,8 @@ public final class OwnedCropDemand {
             }
             // This covers the home's replenishment lead, potentially several
             // pockets. Dispatch still bounds each producer's load separately.
-            result.put(crop, new DeliveryBatch(quantity, Math.toIntExact(Math.min(Integer.MAX_VALUE, target))));
+            result.put(crop, new DeliveryBatch(quantity, Math.toIntExact(Math.min(Integer.MAX_VALUE, target)),
+                    quantity > recipe && rules.labour().commonWork().isPresent() ? quantity : 1));
         }
         return Map.copyOf(result);
     }

@@ -196,6 +196,22 @@ class CultivationStaffingScopeTest {
         assertEquals(CultivationWorkReview.FieldBoundary.DELIVER, CultivationWorkReview.fieldBoundary(
                 RULES, state, job, economy, f.resources().tool(), stock, true, true, 64));
     }
+    /** Nine farmers left a ripe field with one to three cells each when their common demand was covered. */
+    @Test void aStartedLoadIsFinishedAfterTheDemandIsCovered() {
+        var common = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15"); var before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r14");
+        var f = fixture(); var stock = f.stock().apply(f.completion().output().orElseThrow());
+        var actor = f.job().actor();
+        var job = f.job().transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var state = new CultivationOwnerState.JobChanged(actor, Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        int held = stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        int lot = common.goodsTrade().supplyPlanning().collectionLots().get(ResourceSiteKind.WHEAT_FIELD.resourceKind());
+        assertTrue(held > 0 && held < lot);
+        assertEquals(lot - held, CultivationProductionRequests.unfinishedLoad(common, state, stock, actor));
+        assertEquals(lot - held, CultivationProductionRequests.wanted(common, state, stock, actor, 0));
+        assertEquals(200, CultivationProductionRequests.wanted(common, state, stock, actor, 200));
+        assertEquals(0, CultivationProductionRequests.wanted(before, state, stock, actor, 0), "earlier rules keep their behaviour");
+        assertEquals(0, CultivationProductionRequests.unfinishedLoad(common, state, f.stock(), actor), "empty hands start nothing that nobody needs");
+    }
     @Test void withdrawingUnselectedWorkReleasesIdleFieldPermissionAndReturnsTheTool() {
         var f = fixture(); var supply = cropSupply(f); var actor = f.job().actor();
         var job = f.job().transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);

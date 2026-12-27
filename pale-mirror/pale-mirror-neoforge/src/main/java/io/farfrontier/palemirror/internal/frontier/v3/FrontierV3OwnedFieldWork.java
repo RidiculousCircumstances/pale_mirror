@@ -690,8 +690,9 @@ final class FrontierV3OwnedFieldWork {
         var selection = Optional.<ResourceFieldWorkTarget>empty();
         int waitingCells = 0;
         var demandAdvice = home.demand.current();
-        var harvestDemand = demandAdvice.map(value -> value.missing().getOrDefault(state.fields().declarations().get(retained.site()).kind(), 0L) > 0).orElse(false);
         var cropKind = state.fields().declarations().get(retained.site()).kind();
+        var harvestDemand = demandAdvice.map(value -> CultivationProductionRequests.wanted(bootstrap.ruleset(), state, resources.state().orElseThrow(), actor,
+                value.missing().getOrDefault(cropKind, 0L)) > 0).orElse(false);
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
         boolean atWorkBoundary = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE) && job.stock().isEmpty();
         var currentStock = resources.state().orElseThrow();
@@ -1503,7 +1504,8 @@ final class FrontierV3OwnedFieldWork {
             var equipment = job.equipment().map(value -> bindings.equipment().get(value.claim().target().subject())).flatMap(value -> value.state());
             var harvestAdmission = authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.map(item ->
                     CultivationProductionRequests.admission(stock, state, job.site(), profile, item.item(), bootstrap.ruleset(), tools)));
-            boolean harvestAdmitted = advice.missing().getOrDefault(kind, 0L) > 0 && harvestAdmission.flatMap(CultivationProductionRequests.Admission::use).isPresent();
+            long wanted = CultivationProductionRequests.wanted(bootstrap.ruleset(), state, stock, job.actor(), advice.missing().getOrDefault(kind, 0L));
+            boolean harvestAdmitted = wanted > 0 && harvestAdmission.flatMap(CultivationProductionRequests.Admission::use).isPresent();
             long harvestCellLimit = harvestAdmitted ? harvestAdmission.orElseThrow().cellIdLimit() : 0;
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
@@ -1522,7 +1524,7 @@ final class FrontierV3OwnedFieldWork {
                     if (!permitted) unsupported.add(cell.id());
                 }
                 var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures, deliveries);
-                var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), advice.immediateMissing().getOrDefault(kind, 0L), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
+                var demand = FieldWorkRules.Demand.from(wanted, advice.immediateMissing().getOrDefault(kind, 0L), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
                 return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded, harvestAdmitted, unsupported, harvestCellLimit);
             });
             expected.put(job.actor(), new FrontierV3FieldSelectionAttempt.Expected(job, cycle, origin, home.selectionInputsRevision));
