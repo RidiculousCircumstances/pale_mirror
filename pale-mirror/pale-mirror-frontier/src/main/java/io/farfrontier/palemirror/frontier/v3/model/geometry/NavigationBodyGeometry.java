@@ -297,11 +297,15 @@ public final class NavigationBodyGeometry {
         return traversable(view, profile, first, second)
                 && (first.feetY() == second.feetY() || traversable(view, profile, second, first));
     }
+    /** Gravity, not a walking choice: a body in the air comes down through any height that Minecraft
+     * lets it fall unharmed. A jump alone peaks above the one block a resident would willingly step down. */
+    public static final int HARMLESS_FALL_BLOCKS = 3;
+
     /** Vertical gravity continuation from a spatial pose, without inventing a source contact. */
     public static boolean canDescend(NavigationCollisionView view, UnitNavigationProfile profile,
                                     double x, double feetY, double z, NavigationContact landing) {
         double drop = feetY - landing.feetY();
-        return landing.x() == x && landing.z() == z && drop > 0 && drop <= profile.dropBlocks() + 1e-7
+        return landing.x() == x && landing.z() == z && drop > 0 && drop <= HARMLESS_FALL_BLOCKS + 1e-7
                 && sweep(view, profile, x, feetY, z, landing.x(), landing.feetY(), landing.z());
     }
 

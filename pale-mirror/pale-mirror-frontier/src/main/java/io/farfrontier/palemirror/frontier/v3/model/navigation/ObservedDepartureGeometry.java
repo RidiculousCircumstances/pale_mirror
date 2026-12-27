@@ -63,12 +63,7 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
         };
         Optional<NavigationContact> effective;
         if (NavigationBodyGeometry.supports(observed, profile, contact)) effective = Optional.of(contact);
-        else effective = NavigationBodyGeometry.contactsAt(observed, delegate::surfacesAt, profile, contact.x(), contact.z()).stream()
-                .filter(candidate -> bounds().contains(candidate.support().support()) && delegate.knowsSupport(candidate.support())
-                        && !delegate.supportExcluded(candidate.support()))
-                .filter(candidate -> Math.abs(candidate.feetY() - contact.feetY()) <= 1e-7
-                        || NavigationBodyGeometry.canDescend(observed, profile, contact.x(), contact.feetY(), contact.z(), candidate))
-                .max(Comparator.comparingDouble(NavigationContact::feetY));
+        else effective = PedestrianVerticalSettlement.landing(observed, delegate, profile, contact.x(), contact.feetY(), contact.z());
         // Unknown alternatives do not invalidate a completely proved contact.
         // A refused descent, however, retains precisely the facts it is missing.
         var result = new Departure(effective, effective.isPresent() ? Set.of() : Set.copyOf(missing));

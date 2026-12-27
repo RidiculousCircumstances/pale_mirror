@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.model.ActorLocation;
 import io.farfrontier.palemirror.frontier.v3.model.BodyPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact;
 import java.util.Comparator;
 import java.util.Optional;
 
@@ -20,7 +22,7 @@ public final class PedestrianVerticalSettlement {
         // Select the highest known floor, never fall through an obstructed/excluded floor to another one.
         return geometry.surfacesAt(pose.x(), pose.z()).stream()
                 .filter(surface -> surface.x() == pose.x() && surface.z() == pose.z()
-                        && surface.y() < pose.y() - 1 && pose.y() - 1L - surface.y() <= profile.dropBlocks())
+                        && surface.y() < pose.y() - 1 && pose.y() - 1L - surface.y() <= NavigationBodyGeometry.HARMLESS_FALL_BLOCKS)
                 .max(Comparator.comparingInt(SurfaceAnchor::y));
     }
 
@@ -58,14 +60,23 @@ public final class PedestrianVerticalSettlement {
                         contact.x() - contact.support().x(), contact.z() - contact.support().z()).stream()
                         .noneMatch(current -> Math.abs(current.feetY() - contact.feetY()) < 0.00001)).isPresent());
     }
-    /** Actual unsupported pose may settle only down its same swept column.
+    /** An actual unsupported pose comes down where its own footprint first meets a floor.
      * Water cannot become a floor and no fractional position is recentered. */
-    public static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> spatialContact(ActorLocation location,PedestrianRouteGeometry geometry){
-        var at=location.point();var view=geometry.collisions();if(view.isEmpty())return Optional.empty();
-        return io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contactsAt(view.orElseThrow(),geometry::surfacesAt,location.navigationProfile(),at.x(),at.z()).stream()
-                .filter(contact->contact.support().x()==location.body().x()&&contact.support().z()==location.body().z())
-                .filter(contact->geometry.supportAvailable(contact.support())&&!geometry.supportExcluded(contact.support())&&!geometry.blocked(contact.support()))
-                .filter(contact->Math.abs(contact.feetY()-at.y())<1e-7||io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.canDescend(view.orElseThrow(),location.navigationProfile(),at.x(),at.y(),at.z(),contact))
-                .max(java.util.Comparator.comparingDouble(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact::feetY));
+    public static Optional<NavigationContact> spatialContact(ActorLocation location, PedestrianRouteGeometry geometry) {
+        var at = location.point();
+        return geometry.collisions().flatMap(view -> landing(view, geometry, location.navigationProfile(), at.x(), at.y(), at.z()));
+    }
+
+    /** The one rule for a body whose support is gone: keep its horizontal pose and take the highest known
+     * contact under its footprint that it already touches or that gravity reaches. The support may belong to a
+     * neighbouring column, exactly as for a body standing at an edge. */
+    static Optional<NavigationContact> landing(NavigationCollisionView view, PedestrianRouteGeometry geometry,
+                                               UnitNavigationProfile profile, double x, double feetY, double z) {
+        return NavigationBodyGeometry.contactsAt(view, geometry::surfacesAt, profile, x, z).stream()
+                .filter(contact -> geometry.bounds().contains(contact.support().support()) && geometry.knowsSupport(contact.support())
+                        && !geometry.supportExcluded(contact.support()))
+                .filter(contact -> Math.abs(contact.feetY() - feetY) <= 1e-7
+                        || NavigationBodyGeometry.canDescend(view, profile, x, feetY, z, contact))
+                .max(Comparator.comparingDouble(NavigationContact::feetY));
     }
 }

@@ -93,7 +93,8 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
             long rise = (long) settled.landing().y() - body.location().supportingSurface().y();
             var profile = body.location().navigationProfile();
             if (travel.isPresent() || !body.location().body().equals(settled.from())
-                    || !bounds.contains(settled.landing().support()) || rise > profile.stepUpBlocks() || -rise > profile.dropBlocks())
+                    || !bounds.contains(settled.landing().support()) || rise > profile.stepUpBlocks()
+                    || -rise > io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.HARMLESS_FALL_BLOCKS)
                 throw new IllegalArgumentException("COLD settling lost its vacant pose or bounded vertical contact");
             var location=settled.contact().map(body.location()::withColdContact).orElseGet(()->body.location().withBody(settled.landing().standingBody()));
             var moved = new ActorBodyState(body.owner(),location, body.recovery());

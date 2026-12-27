@@ -34,7 +34,30 @@ class PedestrianVerticalSettlementTest {
         var geometry = geometry(Map.of(), false);
         assertEquals(Optional.of(floor), PedestrianVerticalSettlement.confirmed(airborne, geometry, UnitNavigationProfile.VILLAGER));
         assertFalse(geometry.knowsSupport(airborne.supportingSurface()));
-        assertTrue(PedestrianVerticalSettlement.confirmed(new BodyPosition(0,66,0), geometry, UnitNavigationProfile.VILLAGER).isEmpty());
+        assertEquals(Optional.of(floor), PedestrianVerticalSettlement.confirmed(new BodyPosition(0,66,0), geometry, UnitNavigationProfile.VILLAGER),
+                "gravity is not limited by the step a resident would willingly walk down");
+        assertTrue(PedestrianVerticalSettlement.confirmed(new BodyPosition(0,68,0), geometry, UnitNavigationProfile.VILLAGER).isEmpty(),
+                "a harmful fall is not a silent settling");
+    }
+    private ActorLocation inTheAir(double x, double y, double z) {
+        return new ActorLocation(airborne, ActorCondition.HEALTHY, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER)
+                .withColdTransit(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(x, y, z));
+    }
+    @Test void bodyCaughtAtTheTopOfAJumpLandsUnderItself() {
+        var geometry = geometry(Map.of(), false);
+        assertEquals(Optional.of(new NavigationContact(floor, .3, 64, .7)),
+                PedestrianVerticalSettlement.spatialContact(inTheAir(.3, 65.2522, .7), geometry));
+        assertTrue(PedestrianVerticalSettlement.spatialContact(inTheAir(.3, 67.01, .7), geometry).isEmpty(), "a harmful fall stays physical");
+        assertTrue(PedestrianVerticalSettlement.spatialContact(inTheAir(.3, 65.2522, .7),
+                geometry(Map.of(new BlockPosition(0, 64, 0), Optional.empty()), false)).isEmpty(), "an unknown block below is not empty space");
+    }
+    @Test void bodyCaughtOverAnEdgeLandsOnTheEdge() {
+        // The centre has left the raised block at x=0, but the footprint still overlaps it.
+        var raised = SurfaceAnchor.at(0, 64, 0);
+        var geometry = geometry(Map.of(raised.support(), Optional.of(NavigationCell.SOLID)), true);
+        var landed = PedestrianVerticalSettlement.spatialContact(inTheAir(1.2, 65.9, .5), geometry).orElseThrow();
+        assertEquals(new NavigationContact(raised, 1.2, 65, .5), landed);
+        assertEquals(landed, inTheAir(1.2, 65.9, .5).withColdContact(landed).contact());
     }
     @Test void onlyASupersededPhysicalContactCanSettleToTheKnownFloorBelow() {
         var id = new ActorBodyId(new SubjectId("resident:settling"), 1);

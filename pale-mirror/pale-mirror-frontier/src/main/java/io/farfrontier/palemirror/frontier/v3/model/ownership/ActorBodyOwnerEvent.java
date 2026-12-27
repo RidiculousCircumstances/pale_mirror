@@ -52,7 +52,10 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
                 io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact){this(vacancy,from,contact.support(),java.util.Optional.of(contact));}
         public ColdSettled {
             Objects.requireNonNull(vacancy); Objects.requireNonNull(from); Objects.requireNonNull(landing);Objects.requireNonNull(contact);
-            if (from.x() != landing.x() || from.z() != landing.z() || from.equals(landing.standingBody())&&contact.isEmpty()
+            // An exact contact keeps the body's own horizontal cell, while its support may be the edge beside it.
+            boolean sameColumn = contact.map(value -> (int) Math.floor(value.x()) == from.x() && (int) Math.floor(value.z()) == from.z())
+                    .orElseGet(() -> from.x() == landing.x() && from.z() == landing.z());
+            if (!sameColumn || from.equals(landing.standingBody())&&contact.isEmpty()
                     ||contact.filter(value->!value.support().equals(landing)).isPresent())
                 throw new IllegalArgumentException("COLD settling must refine contact in the same column");
         }
