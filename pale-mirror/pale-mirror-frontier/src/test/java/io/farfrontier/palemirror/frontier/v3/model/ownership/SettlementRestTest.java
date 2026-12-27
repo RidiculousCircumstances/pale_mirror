@@ -23,6 +23,7 @@ class SettlementRestTest {
     private static final CanonicalOwnerId HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME.id());
     private static final SubjectId ACTOR = HOME.residents().getFirst().id();
     private static final long EVENING = 17_000;
+    private static final long LEISURE_HOUR = RestTimetable.of(ACTOR, LIFE.dayTicks(), REST).sleepStart() - REST.leisure().eveningTicks();
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId subject) { return new CanonicalOwnerId(BOOT.worldId(), kind, subject); }
 
     private static final class Night {
@@ -121,7 +122,7 @@ class SettlementRestTest {
         return new FrontierBootstrap(BOOT.worldId(), BOOT.seed(), BOOT.bounds(), BOOT.settlements(), BOOT.hive(), FrontierRulesets.withRest(BOOT.ruleset(), "test-resting-r1"), BOOT.terrain(), BOOT.initialFieldLayouts());
     }
     @Test void anHourOffIsSpentSomewhereAndEndsWhenThereWasEnoughOfIt() {
-        var free = new Night(BEDS.getFirst().approach()); long due = 10_020; free.body = free.standing(BEDS.getFirst().approach());
+        var free = new Night(BEDS.getFirst().approach()); long due = LEISURE_HOUR; free.body = free.standing(BEDS.getFirst().approach());
         free.leisure = Optional.of(LeisurePlaces.choose(GEOMETRY, free.home, ACTOR, BEDS.getFirst().approach(), Set.of(), due)); var place = free.leisure.orElseThrow().station();
         assertFalse(free.step(due - 1)); assertFalse(free.step(due, false, true, Optional.empty()), "a meal comes first");
         free.goToBed(due); assertEquals(ActorActivityKind.LEISURE, free.sleep().admission().activity().kind());
@@ -132,7 +133,7 @@ class SettlementRestTest {
         assertTrue(free.person().fatigue().orElseThrow().through(enough + 10, REST).restUnits() < 750, "time off is not sleep");
     }
     @Test void whoeverHasNothingToDoTakesTimeOffSooner() {
-        var free = new Night(BEDS.getFirst().approach()); long early = 7_020; free.leisure = Optional.of(new LeisurePlaces.Choice(Optional.empty(), BEDS.getFirst().approach()));
+        var free = new Night(BEDS.getFirst().approach()); long early = 9_030; free.leisure = Optional.of(new LeisurePlaces.Choice(Optional.empty(), BEDS.getFirst().approach()));
         assertFalse(free.step(early)); free.idle = true; assertFalse(free.step(early - 1)); assertTrue(free.step(early));
     }
     @Test void peopleGatherButNeverShareASpot() {
@@ -163,9 +164,19 @@ class SettlementRestTest {
         var rules = RESTING.ruleset(); var home = SettlementActivityState.fresh(HOUSE, HOME.residents().stream().map(Resident::id).toList(), rules.residentLife());
         var profile = HumanPopulation.initialProfile(RESTING, HOME.residents().stream().filter(value -> value.id().equals(ACTOR)).findFirst().orElseThrow(), 0);
         var fresh = OrdinaryWorkReadiness.admission(rules, home, profile, 5_000); assertTrue(fresh.permits(false)); assertTrue(fresh.permits(true));
-        for (long tick : new long[] {10_100, 40_000}) {
+        for (long tick : new long[] {LEISURE_HOUR, 40_000}) {
             var weary = OrdinaryWorkReadiness.admission(rules, home, profile, tick); assertEquals(OrdinaryWorkReadiness.Reason.NEEDS_REST, weary.reason());
             assertFalse(weary.permits(false)); assertTrue(weary.permits(true));
+        }
+    }
+    @Test void aLongDayAwayFromHomeIsNotBrokenUpForTimeOff() {
+        var hours = RestTimetable.of(ACTOR, LIFE.dayTicks(), REST); var busy = ResidentRecreation.full(0, REST.leisure());
+        for (long tick = 0; tick < LEISURE_HOUR; tick += 500) assertFalse(hours.wantsLeisure(busy, false, REST, tick), "at " + tick);
+        assertTrue(hours.wantsLeisure(busy, false, REST, LEISURE_HOUR)); assertTrue(hours.wantsLeisure(busy, true, REST, 9_100));
+        long missed = 24_000; assertTrue(hours.wantsLeisure(busy, false, REST, missed), "somebody who missed the evening stops work for it");
+        for (long tick = 0; tick < missed; tick = hours.nextChange(busy, REST, tick)) {
+            boolean now = hours.wantsLeisure(busy, false, REST, tick), idle = hours.wantsLeisure(busy, true, REST, tick); long next = hours.nextChange(busy, REST, tick);
+            for (long at = tick; at < Math.min(next, missed); at++) { assertEquals(now, hours.wantsLeisure(busy, false, REST, at), "changed unannounced at " + at); assertEquals(idle, hours.wantsLeisure(busy, true, REST, at)); }
         }
     }
 }

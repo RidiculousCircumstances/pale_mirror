@@ -42,10 +42,12 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, int du
         var now = fatigue.through(tick, rules);
         return now.full(rules) || at(tick) == Hours.DUTY && now.level(rules) == ResidentFatigue.Level.RESTED;
     }
-    /** True when this awake person should take time off: before anything new once it is needed, sooner while there is nothing to do. Never on duty. */
+    /** The hours before bed. */
+    private boolean evening(long tick, RestRules rules) { return Math.floorMod(tick - sleepStart + rules.leisure().eveningTicks(), (long) dayTicks) < rules.leisure().eveningTicks(); }
+    /** True when this awake person should take time off: at any hour once it is really needed, sooner in the evening or while there is nothing to do. Never on duty. */
     public boolean wantsLeisure(ResidentRecreation recreation, boolean idle, RestRules rules, long tick) {
         return recreation.mode() == ResidentRecreation.Mode.BUSY && at(tick) != Hours.DUTY
-                && recreation.through(tick, rules.leisure()).units() < (idle ? rules.leisure().welcomeBelowUnits() : rules.leisure().neededBelowUnits());
+                && recreation.through(tick, rules.leisure()).units() < (idle || evening(tick, rules) ? rules.leisure().welcomeBelowUnits() : rules.leisure().neededBelowUnits());
     }
     /** Time off ends when the person has had enough of it, or a watch begins. */
     public boolean leisureOver(ResidentRecreation recreation, RestRules rules, long tick) {
@@ -54,6 +56,7 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, int du
     /** The next instant the leisure answers can change if nobody interferes. */
     public long nextChange(ResidentRecreation recreation, RestRules rules, long tick) {
         var leisure = rules.leisure(); long next = dutyTicks == 0 ? Long.MAX_VALUE : Math.min(boundary(tick, dutyStart), boundary(tick, dutyStart + dutyTicks));
+        if (leisure.eveningTicks() > 0) next = Math.min(next, Math.min(boundary(tick, sleepStart - leisure.eveningTicks()), boundary(tick, sleepStart)));
         if (recreation.mode() == ResidentRecreation.Mode.AT_LEISURE) next = Math.min(next, recreation.fullTick(leisure));
         else if (recreation.mode() == ResidentRecreation.Mode.BUSY) for (int amount : new int[] {leisure.welcomeBelowUnits(), leisure.neededBelowUnits()})
             if (recreation.through(tick, leisure).units() >= amount) next = Math.min(next, recreation.tickBelow(amount, leisure));
