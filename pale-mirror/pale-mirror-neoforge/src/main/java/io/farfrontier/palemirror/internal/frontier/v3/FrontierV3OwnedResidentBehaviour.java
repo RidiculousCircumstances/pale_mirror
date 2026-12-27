@@ -160,7 +160,9 @@ final class FrontierV3OwnedResidentBehaviour {
                     || job == null && FrontierV3WalkPreparation.preferred(level.getServer(), actor).isPresent();
             // An explicit free-body scenario does not depend on optional leisure's
             // economic priority eligibility. Concrete needs and authority still apply.
-            boolean ordinaryNeed = food || !preparedWalk && work || householdPerson.meal().isPresent() || householdPerson.production().isPresent();
+            boolean ordinaryNeed = food || !preparedWalk && work || householdPerson.meal().isPresent() || householdPerson.production().isPresent()
+                    || Set.of(OrdinaryWorkReadiness.Reason.ASLEEP, OrdinaryWorkReadiness.Reason.NEEDS_SLEEP)
+                        .contains(OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), tick).reason());
             FrontierV3WalkPreparation.observe(level.getServer(),actor,job,ordinaryNeed,()->wake(actor));
             var offer = Optional.<Job>empty(); var target = Optional.<SurfaceAnchor>empty(); var settledSeat = Optional.<ResidentSeatProgress>empty();
             var saferRoute = Optional.<PedestrianPathProof>empty();

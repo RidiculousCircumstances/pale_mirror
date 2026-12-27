@@ -30,9 +30,12 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
     List<CargoDeliveryNeed> deliveries = List.of();
     /** Notified when a resident becomes free for other work or a meal. */
     TurnQueue.Delivery released = () -> { };
-    /** Meals interrupt long work as on the server. The worker calls this at a settled boundary. */
+    interface Vacated extends java.io.Serializable { void accept(SubjectId resident); }
+    /** Told which resident became free, before anyone offers them something new. */
+    Vacated vacated = resident -> { };
+    /** Meals and sleep interrupt long work as on the server. The worker calls this at a settled boundary. */
     interface Table extends java.io.Serializable {
-        /** True when the resident left for a meal. The delivery runs once that visit has closed. */
+        /** True when the resident left to eat or sleep. The delivery runs once they are back. */
         boolean interrupts(SubjectId resident, TurnQueue.Delivery resume);
     }
     Table table = (resident, resume) -> false;

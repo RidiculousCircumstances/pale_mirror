@@ -205,6 +205,7 @@ final class SettlementMeals implements AutoCloseable {
         if (observation.closed()) {
             active.remove(id);
             schedule(id);
+            opening.vacated.accept(id);
             var work = paused.remove(id);
             if (work != null) queue.post(now(), TurnQueue.Lane.RESUME, "meal/closed/" + id.value(), work);
             request();

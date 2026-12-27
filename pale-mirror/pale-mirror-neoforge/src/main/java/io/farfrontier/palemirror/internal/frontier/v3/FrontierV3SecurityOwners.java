@@ -1871,7 +1871,9 @@ final class FrontierV3SecurityOwners {
                 seed = new SettlementActivityState(activityOwner, 0, initialPeople, Optional.empty());
                 var household = getContext().spawn(PersistentSettlementActivity.create(incarnation, seed,
                         Set.copyOf(io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.authored(bootstrap, home.id(),
-                                io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.DINING)), bootstrap.ruleset().residentLife(), peers, stock.actor, homeStations.getOrDefault(home.id(), List.of()).stream()
+                                io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.DINING)),
+                        bootstrap.ruleset().residentLife().rest().isEmpty() ? Set.of() : Set.copyOf(io.farfrontier.palemirror.frontier.v3.model.seating.BedPlaces.of(bootstrap, home.id())),
+                        bootstrap.ruleset().residentLife(), peers, stock.actor, homeStations.getOrDefault(home.id(), List.of()).stream()
                             .collect(java.util.stream.Collectors.toUnmodifiableMap(value -> value.owner.subject(), value -> value.actor)), activityPublications),
                         "household-" + key(home.id()));
                 activities.put(home.id(), new ActivityHandle(activityOwner, household, stock)); getContext().watchWith(household, new Stopped(activityOwner));

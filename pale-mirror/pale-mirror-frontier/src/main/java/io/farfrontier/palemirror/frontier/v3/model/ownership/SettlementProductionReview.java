@@ -16,8 +16,9 @@ public final class SettlementProductionReview {
                     || station.flatMap(value -> value.machine().operation())
                         .filter(value -> value.id().equals(job.operation().id()) && value.transformed()).isPresent());
     }
-    public record AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers, List<StationSupplyPlanning.Delivery> approaching) {
-        public AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers) { this(rules, mealReady, couriers, List.of()); }
+    /** {@code needReady}: a prepared meal or a due sleep ends the attendance at its next safe boundary. */
+    public record AttendancePlan(FrontierRuleset rules, boolean needReady, List<LogisticsJob> couriers, List<StationSupplyPlanning.Delivery> approaching) {
+        public AttendancePlan(FrontierRuleset rules, boolean needReady, List<LogisticsJob> couriers) { this(rules, needReady, couriers, List.of()); }
         public AttendancePlan { Objects.requireNonNull(rules); couriers = List.copyOf(couriers); approaching = List.copyOf(approaching); }
     }
     public enum ContinuationOutcome { READY, AWAITING_STATION_PUBLICATION, MEAL_READY, PERMISSION_REVOKED, NO_SUCCESSOR, SUPPLY_NOT_READY }
@@ -127,7 +128,7 @@ public final class SettlementProductionReview {
         }
         if (job == null) {
             var offered = input.offer().orElse(null);
-            if (offered == null || person.meal().isPresent() || !input.authority().alive() || input.authority().current().isPresent() || input.authority().pending().isPresent()
+            if (offered == null || person.meal().isPresent() || person.sleep().isPresent() || input.attendancePlan().filter(AttendancePlan::needReady).isPresent() || !input.authority().alive() || input.authority().current().isPresent() || input.authority().pending().isPresent()
                     || !input.authority().continuations().isEmpty() || !input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
                     || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.stage() != SettlementActivityState.Stage.ADMITTING
@@ -249,7 +250,7 @@ public final class SettlementProductionReview {
             if (!input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
                     || !attendanceReady(plan, input, station, job.awaitingSupply().orElseThrow()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
-            if (plan.mealReady() && arrived(input, job.station().workerStation()))
+            if (plan.needReady() && arrived(input, job.station().workerStation()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
             // Resource admission and station acknowledgement are independent
             // publications. Keep this exact backed appointment, but never bind
@@ -364,7 +365,7 @@ public final class SettlementProductionReview {
     public static AttendanceContinuation attendanceContinuation(Input input) {
         var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
         if (plan == null || station == null) return new AttendanceContinuation(ContinuationOutcome.NO_SUCCESSOR, Optional.empty());
-        if (plan.mealReady()) return new AttendanceContinuation(ContinuationOutcome.MEAL_READY, Optional.empty());
+        if (plan.needReady()) return new AttendanceContinuation(ContinuationOutcome.MEAL_READY, Optional.empty());
         if (!input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, input.authority().owner().subject()))
             return new AttendanceContinuation(ContinuationOutcome.PERMISSION_REVOKED, Optional.empty());
         var order = StationSupplyPlanning.promisedOrder(station, input.resources()).orElse(null);

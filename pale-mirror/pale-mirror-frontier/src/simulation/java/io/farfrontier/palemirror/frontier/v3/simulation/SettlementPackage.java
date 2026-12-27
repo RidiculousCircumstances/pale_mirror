@@ -138,7 +138,8 @@ final class SettlementPackage {
                 FrontierRulesets.withHarvestLots(reserving, profile).contentSha256(),
                 FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256(),
                 renewing.contentSha256(), clearing.contentSha256(), worked.contentSha256(),
-                FrontierRulesets.withCommonWork(worked, profile).contentSha256())
+                FrontierRulesets.withCommonWork(worked, profile).contentSha256(),
+                FrontierRulesets.withRest(FrontierRulesets.withCommonWork(worked, profile), profile).contentSha256())
                 .contains(rules.contentSha256()))
             throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves, collection lots, foliage clearing, crew sizes, mining lots and work choice of this foundation");
         var world = sealed.world;

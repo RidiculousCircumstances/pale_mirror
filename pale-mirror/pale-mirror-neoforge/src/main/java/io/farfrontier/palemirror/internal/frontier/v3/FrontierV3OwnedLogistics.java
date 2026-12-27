@@ -200,11 +200,13 @@ final class FrontierV3OwnedLogistics {
             return reply == null;
         }
         private DeliveryWorkSelection.Input preparationInput(FrontierV3ResidentEnvironment environment,
-                LogisticsOwnerState state, ResourceStockState resources, SettlementEconomyState economy) {
+                LogisticsOwnerState state, ResourceStockState resources, SettlementEconomyState economy, long tick) {
+            var household = Optional.ofNullable(bindings.activities().get(owner.owner.subject())).flatMap(value -> value.state()).orElse(null);
             var workers = economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().sorted().map(residents::get)
                     .filter(person -> person != null && !person.failed() && person.authorityView().isPresent() && person.actuationFacts().isPresent())
                     .map(person -> new DeliveryWorkSelection.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
-                    .filter(worker -> worker.authority().alive()).toList();
+                    .filter(worker -> worker.authority().alive() && !OrdinaryWorkReadiness.needsSleep(environment.geometry().bootstrap().ruleset(), household,
+                            worker.authority().profile().orElseThrow(), tick)).toList();
             return new DeliveryWorkSelection.Input(environment.geometry(), state, resources, stock.sources,
                     bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),
                     workers, owner.demands, buffers);
@@ -236,7 +238,7 @@ final class FrontierV3OwnedLogistics {
             // priority for the next owner transition. The offer can wait intact.
             boolean canAdmit = canAdmit() && !continuations.hasReady();
             if (!planning.readyContinuation(canAdmit)) return;
-            var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy),
+            var offer = planning.advanceCompleted(nativeEnvironment, preparationInput(nativeEnvironment, current, resources, economy, nativeLevel.getGameTime()),
                     level.getGameTime(), canAdmit);
             offer.ifPresent(job -> submitPreparedOffer(level, current, economy, job));
         }
@@ -372,7 +374,7 @@ final class FrontierV3OwnedLogistics {
             boolean canAdmit = canAdmit();
             if (preparationTurn || state.jobs().isEmpty() || planning.readyContinuation(canAdmit)) {
                 preparationTurn = false;
-                var offer = planning.advance(environment, preparationInput(environment, state, stock.state().orElseThrow(), economy),
+                var offer = planning.advance(environment, preparationInput(environment, state, stock.state().orElseThrow(), economy, level.getGameTime()),
                         level.getGameTime(), canAdmit);
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
                 if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "logistics-selection", ActivityTrace.Kind.DECISION,
@@ -698,7 +700,7 @@ final class FrontierV3OwnedLogistics {
                 }
             }
             if (continuations.dependency(job.admission().successor()).isPresent()) return;
-            var along = along(environment, state, economy, job, authority, body);
+            var along = along(environment, state, economy, job, authority, body, level.getGameTime());
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
                     owner.refusedStock(), along.map(CourierTrips.Offer::job), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
                     along.map(CourierTrips.Offer::need).filter(need -> need.materialDestination().isPresent() || need.fungibleCollection()),
@@ -754,12 +756,12 @@ final class FrontierV3OwnedLogistics {
         }
         /** One look at the open requests before each leg, while the courier stands. */
         private Optional<CourierTrips.Offer> along(FrontierV3ResidentEnvironment environment, LogisticsOwnerState state, SettlementEconomyState economy,
-                LogisticsJob job, ResidentAuthorityState authority, ActorBodyOwnerState body) {
+                LogisticsJob job, ResidentAuthorityState authority, ActorBodyOwnerState body, long tick) {
             if (bootstrap.ruleset().labour().commonWork().isEmpty()
                     || job.phase() != LogisticsJob.Phase.TO_SOURCE && job.phase() != LogisticsJob.Phase.TO_DESTINATION
                     || state.stock().isPresent() || body.travel().isPresent() || !authority.permitsActuation(job.admission().successor())
                     || Objects.equals(askedAlong.put(job.actor(), job.transition()), job.transition())) return Optional.empty();
-            return CourierTrips.along(preparationInput(environment, state, stock.state().orElseThrow(), economy), job,
+            return CourierTrips.along(preparationInput(environment, state, stock.state().orElseThrow(), economy, tick), job,
                     body.body().location().supportingSurface(), body.body().location().navigationProfile());
         }
         private void rejectExactReceiver(ServerLevel level, SubjectId actor, SubjectId receiver) {

@@ -1523,14 +1523,14 @@ class ProductionStationOwnerTest {
                 SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.TO_DESTINATION, contact, Optional.empty(), 0, 1, Optional.empty());
         var home = productionHome(job);
         // FORMAT 13's record ended immediately before the new absent return
-        // field. This single-person, no-stock fixture has exactly that suffix.
+        // field; FORMAT 15 adds the absent fatigue and sleep. This single-person, no-stock fixture has exactly that suffix.
         byte[] currentSnapshot = SettlementActivityCodec.snapshot(home);
-        byte[] oldSnapshot = Arrays.copyOf(currentSnapshot, currentSnapshot.length - 1);
+        byte[] oldSnapshot = Arrays.copyOf(currentSnapshot, currentSnapshot.length - 3);
         oldSnapshot[0] = 13;
         assertEquals(home, SettlementActivityCodec.snapshot(oldSnapshot));
         var oldChange = new SettlementActivityState.Changed(home.revision(), ACTOR, home.people().get(ACTOR), Optional.empty());
         byte[] currentEvent = SettlementActivityCodec.event(oldChange);
-        byte[] oldEvent = Arrays.copyOf(currentEvent, currentEvent.length - 1);
+        byte[] oldEvent = Arrays.copyOf(currentEvent, currentEvent.length - 3);
         oldEvent[0] = 13;
         assertEquals(oldChange, SettlementActivityCodec.event(oldEvent));
 

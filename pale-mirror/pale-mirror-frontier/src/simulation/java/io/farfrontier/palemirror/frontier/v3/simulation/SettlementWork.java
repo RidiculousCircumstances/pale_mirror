@@ -195,9 +195,13 @@ abstract class SettlementWork {
                         .filter(claim -> claim.activity().successor().actorId().equals(actor)).isPresent()
                         || item().item().custody().equals(new InventoryCustody.Actor(actor))))
                     throw new IllegalStateException("resident cannot leave before custody settles");
+            }
+            // Whoever holds the resident now has settled: the caller asks only at such a boundary.
+            var leaving = person.authority().current().map(ResidentAuthorityState.Grant::controller);
+            if (leaving.isPresent()) {
                 vacancy();
                 for (var ack : List.of(
-                        new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.ACTIVITY, controller()),
+                        new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.ACTIVITY, leaving.orElseThrow()),
                         new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.PHYSICAL, body().body().owner()))) {
                     if (!policy.admits(pending, ack)) throw new IllegalStateException("foreign work acknowledgement");
                     pending = new ResidentAuthorityEvent.Checkpointed(ack).apply(pending);
@@ -207,21 +211,25 @@ abstract class SettlementWork {
             var granted = new ResidentAuthorityEvent.Completed(request).apply(pending);
             opening.authorities.put(actor, granted);
             audit.add(Map.of("tick", queue.dispatch().tick(), "authority", actor.value(), "generation", granted.generation()));
-            if (request instanceof ResidentAuthorityChange.Release) opening.released.run();
+            if (request instanceof ResidentAuthorityChange.Release) {
+                opening.vacated.accept(actor);
+                opening.released.run();
+            }
         }
     }
 
-    /** Long work gives way to a meal between two of its steps and later continues the same job.
+    /** Long work gives way to a meal or to sleep between two of its steps and later continues the same job.
      * The caller has settled its stock, tool and labour. */
-    protected final boolean pausedForMeal(TurnQueue.Delivery adopt) {
+    protected final boolean paused(TurnQueue.Delivery adopt) {
         if (body().travel().isPresent()) return false;
         if (person().current().isPresent()) {
-            if (!opening.table.interrupts(actor, () -> wake(scope() + "/meal-closed"))) return false;
-            audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "event", "PAUSED_FOR_MEAL"));
+            if (!opening.table.interrupts(actor, () -> wake(scope() + "/pause-closed"))) return false;
+            audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "event", "PAUSED"));
             return true;
         }
         if (person().continuations().isEmpty()) return false;
-        if (opening.population.view().people().get(actor).meal().isPresent()) return true;
+        var household = opening.population.view().people().get(actor);
+        if (household.meal().isPresent() || household.sleep().filter(HouseholdSleep::occupies).isPresent()) return true;
         var request = person().resumption(controller(), person().continuations().getFirst().execution()).orElseThrow(
                 () -> new IllegalStateException("paused work cannot continue " + actor.value()));
         try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {
@@ -236,7 +244,7 @@ abstract class SettlementWork {
             if (!policy.completes(pending)) throw new IllegalStateException("continuation awaits another owner");
             opening.authorities.put(actor, new ResidentAuthorityEvent.Completed(request).apply(pending));
         }
-        audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "event", "CONTINUED_AFTER_MEAL"));
+        audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "event", "CONTINUED"));
         wake(scope() + "/continued");
         return true;
     }

@@ -15,11 +15,12 @@ import org.apache.pekko.pattern.Patterns;
 
 /** Household owner. Peer continuations retain exact requests; waiting never occupies a worker. */
 public final class PersistentSettlementActivity extends EventSourcedBehavior<PersistentSettlementActivity.Command, SettlementActivityState.Changed, SettlementActivityState> {
-    public sealed interface Command permits PresenceDemand, PresenceDelivered, OwnerStop, Review, ProductionReview, Read, AuthorityChanged,
+    public sealed interface Command permits PresenceDemand, PresenceDelivered, OwnerStop, Review, SleepReview, ProductionReview, Read, AuthorityChanged,
             StockChanged, EconomyChanged, StationChanged, AuthorityDelivered, StockDelivered, StationDelivered, StationParked, CheckpointDelivered { }
     public record PresenceDemand(CanonicalOwnerId controller, SubjectId actor, boolean needed) implements Command { }
     private record PresenceDelivered(UUID lifetime, ResidentAuthorityChange request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
     public record Review(SettlementMealReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record SleepReview(SettlementSleepReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record ProductionReview(SettlementProductionReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record StationChanged(ProductionStationOwnerState state) implements Command { }
     public record EconomyChanged(SettlementEconomyState state) implements Command { }
@@ -38,7 +39,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     private final UUID lifetime = UUID.randomUUID();
     private final ActorContext<Command> context;
     private final SettlementActivityState initial;
-    private final Set<SeatPlace> authoredDining;
+    private final Set<SeatPlace> authoredDining, beds;
     private final io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope traceScope;
     private final FrontierRuleset.ResidentLife life;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
@@ -57,14 +58,19 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     public static Behavior<Command> create(UUID incarnation, SettlementActivityState initial, Set<SeatPlace> authoredDining, FrontierRuleset.ResidentLife life,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
             Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
-        if (!initial.people().keySet().equals(residents.keySet()) || initial.revision() != 0) throw new IllegalArgumentException("household genesis differs from resident directory");
-        return Behaviors.setup(context -> new PersistentSettlementActivity(context, incarnation, initial, authoredDining, life, residents, stock, stations, publications));
+        return create(incarnation, initial, authoredDining, Set.of(), life, residents, stock, stations, publications);
     }
-    private PersistentSettlementActivity(ActorContext<Command> context, UUID incarnation, SettlementActivityState initial, Set<SeatPlace> authoredDining, FrontierRuleset.ResidentLife life,
+    public static Behavior<Command> create(UUID incarnation, SettlementActivityState initial, Set<SeatPlace> authoredDining, Set<SeatPlace> beds, FrontierRuleset.ResidentLife life,
+            Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
+            Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
+        if (!initial.people().keySet().equals(residents.keySet()) || initial.revision() != 0) throw new IllegalArgumentException("household genesis differs from resident directory");
+        return Behaviors.setup(context -> new PersistentSettlementActivity(context, incarnation, initial, authoredDining, beds, life, residents, stock, stations, publications));
+    }
+    private PersistentSettlementActivity(ActorContext<Command> context, UUID incarnation, SettlementActivityState initial, Set<SeatPlace> authoredDining, Set<SeatPlace> beds, FrontierRuleset.ResidentLife life,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
             Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.HOUSEHOLD), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
-        this.context = context; this.authoredDining = Set.copyOf(authoredDining); this.initial = initial.requireDiningSeats(this.authoredDining); this.life = life; this.residents = Map.copyOf(residents);
+        this.context = context; this.authoredDining = Set.copyOf(authoredDining); this.beds = Set.copyOf(beds); this.initial = initial.requireDiningSeats(this.authoredDining); this.life = life; this.residents = Map.copyOf(residents);
                 this.stock = stock; this.stations = Map.copyOf(stations); this.publications = publications;
         traceScope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
     }
@@ -102,6 +108,13 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                         io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceConsumption.meal(traceScope, state, next, input.tick());
                         publishAndResume(next);
                     }).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(SleepReview.class, (state, command) -> {
+                    var input = command.input(); var current = authority.get(input.person().authority().owner().subject());
+                    if (current != null && !current.equals(input.person().authority())) return Effect().reply(command.reply(), new Receipt(false, state));
+                    var changed = SettlementSleepReview.review(state, input, life, beds);
+                    if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
+                    return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(ProductionReview.class, (state, command) -> {
                     var input = command.input(); var actor = input.authority().owner().subject(); var current = authority.get(actor);
@@ -174,6 +187,9 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                             return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withProduction(Optional.empty()), state.stock())).thenRun(this::publishAndResume);
                         if (person != null && person.meal().filter(value -> value.stage() == SettlementActivityState.Stage.ADMITTING && value.admission().equals(command.request())).isPresent())
                             return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withMeal(Optional.empty()), state.stock())).thenRun(this::publishAndResume);
+                        if (person != null && person.sleep().filter(value -> value.stage() == SettlementActivityState.Stage.ADMITTING && value.admission().equals(command.request())).isPresent())
+                            return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withSleep(Optional.empty(),
+                                    person.fatigue().orElseThrow().evaluatedTick(), life.rest().orElseThrow()), state.stock())).thenRun(this::publishAndResume);
                     }
                     resume(state); return Effect().none();
                 })
@@ -275,6 +291,17 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     }
                 }
             });
+            person.sleep().ifPresent(sleep -> {
+                var request = sleep.stage() == SettlementActivityState.Stage.ADMITTING ? sleep.admission() : sleep.release().orElse(null);
+                if (request == null) return;
+                retained.add(request);
+                if (!delivering.contains(request) && !delivered.contains(request)) {
+                    delivering.add(request);
+                    context.pipeToSelf(Patterns.retry(() -> AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(residents.get(actor),
+                            reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()), 2, Duration.ofMillis(50), context.getSystem()),
+                            (receipt, error) -> new AuthorityDelivered(lifetime, request, receipt, error));
+                }
+            });
             person.production().ifPresent(job -> {
                 var currentJob = authority.get(actor);
                 ResidentAuthorityChange resuming = currentJob == null || state.stock().filter(value -> value.resident().equals(actor)).isPresent() ? null
@@ -325,7 +352,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
             });
             var current = authority.get(actor);
             if (current == null || current.pending().isEmpty() || state.stock().filter(value -> value.resident().equals(actor)).isPresent()) return;
-            if (person.meal().filter(meal -> !meal.seatSettled()).isPresent()) return;
+            if (person.meal().filter(meal -> !meal.seatSettled()).isPresent() || person.sleep().filter(sleep -> !sleep.bedSettled()).isPresent()) return;
             var pending = current.pending().orElseThrow();
             var predecessor = current.current().filter(value -> value.controller().equals(state.owner()));
             var parties = new ArrayList<ResidentAuthorityChange.Party>();

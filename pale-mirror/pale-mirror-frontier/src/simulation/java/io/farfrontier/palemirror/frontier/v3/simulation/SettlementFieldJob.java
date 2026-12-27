@@ -81,7 +81,7 @@ final class SettlementFieldJob extends SettlementWork {
         }
         if ((current.phase() == CultivationJob.Phase.SELECT_CELL || current.phase() == CultivationJob.Phase.TO_CELL)
                 && current.stock().isEmpty() && current.toolRequest().isEmpty()
-                && pausedForMeal(() -> fields.publish(inspect(job(), at).orElseThrow()))) return;
+                && paused(() -> fields.publish(inspect(job(), at).orElseThrow()))) return;
         var proposed = inspect(current, at);
         if (proposed.isPresent()) {
             fields.publish(proposed.orElseThrow());

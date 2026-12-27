@@ -114,6 +114,8 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R14 = withWorkedThroughShifts(SOLO_THIRTY_R13, "frontier-v3-natural-solo-30-r14");
     /** As r14; residents choose from one list of open work. In progress, not used by any world. */
     private static final FrontierRuleset SOLO_THIRTY_R15 = withCommonWork(SOLO_THIRTY_R14, "frontier-v3-natural-solo-30-r15");
+    /** As r15; residents tire, sleep in their own beds and work whenever they are rested. In progress, not used by any world. */
+    private static final FrontierRuleset SOLO_THIRTY_R16 = withRest(SOLO_THIRTY_R15, "frontier-v3-natural-solo-30-r16");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -208,7 +210,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R11.id(), SOLO_THIRTY_R11),
             Map.entry(SOLO_THIRTY_R12.id(), SOLO_THIRTY_R12), Map.entry(SOLO_THIRTY_R13.id(), SOLO_THIRTY_R13),
             Map.entry(SOLO_THIRTY_R14.id(), SOLO_THIRTY_R14),
-            Map.entry(SOLO_THIRTY_R15.id(), SOLO_THIRTY_R15),
+            Map.entry(SOLO_THIRTY_R15.id(), SOLO_THIRTY_R15), Map.entry(SOLO_THIRTY_R16.id(), SOLO_THIRTY_R16),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -342,6 +344,13 @@ public final class FrontierRulesets {
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), base.extraction().withMiners(8),
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry().withWorkers(8),
+                base.security(), base.ranged(), base.clinical(), base.genesis());
+    }
+    public static FrontierRuleset withRest(FrontierRuleset base, String id) {
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife().withRest(io.farfrontier.palemirror.frontier.v3.model.rest.RestRules.initial()),
+                base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withCommonWork(FrontierRuleset source, String id) {

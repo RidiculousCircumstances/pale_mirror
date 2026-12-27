@@ -31,6 +31,8 @@ public record HouseholdSleep(ResidentAuthorityChange.Acquire admission, Optional
     private static boolean settled(Optional<SeatUse> bed) {
         return bed.filter(use -> use.phase() == SeatUse.Phase.SEATED || use.pendingBody().isPresent()).isEmpty();
     }
+    /** Up again and only waiting for the resident to accept the release: free for the next activity. */
+    public boolean occupies() { return stage != SettlementActivityState.Stage.RELEASING; }
     public ResidentFatigue.Mode mode() {
         return !asleep ? ResidentFatigue.Mode.AWAKE : bed.isPresent() ? ResidentFatigue.Mode.IN_BED : ResidentFatigue.Mode.ON_FLOOR;
     }

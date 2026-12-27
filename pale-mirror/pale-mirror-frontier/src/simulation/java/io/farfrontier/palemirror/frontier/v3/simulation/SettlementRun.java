@@ -33,6 +33,7 @@ final class SettlementRun {
         SettlementSowing sowing;
         SettlementWorkshops workshops;
         SettlementMeals meals;
+        SettlementNights nights;
         SettlementBoard board;
         boolean staffing;
         boolean restaff;
@@ -153,6 +154,7 @@ final class SettlementRun {
         report.put("cultivation", council.sowing.audit());
         report.put("workshops", council.workshops.report());
         report.put("felling", council.felling.audit());
+        if (state.world.ruleset().residentLife().rest().isPresent()) report.put("nights", council.nights.audit());
         report.put("board", council.board.audit());
         report.put("commands", days.commands());
         report.put("frontier", queue.frontier());
@@ -395,7 +397,7 @@ final class SettlementRun {
                 new SettlementWorkshops.Meals() {
                     @Override public boolean ready(SubjectId resident) { return council.meals.ready(resident); }
                     @Override public void request() { council.meals.request(); }
-                    @Override public void resume(SubjectId resident) { council.meals.resume(resident); }
+                    @Override public void resume(SubjectId resident) { council.meals.resume(resident); council.nights.vacated(resident); }
                 });
         owners.stockPublished = () -> {
             council.workshops.published();
@@ -404,8 +406,11 @@ final class SettlementRun {
         opening.released = council.workshops::published;
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
         council.meals = new SettlementMeals(opening, owners, queue, turns, council::changed);
-        opening.table = council.meals::interrupts;
         council.meals.activate();
+        council.nights = new SettlementNights(queue, opening, owners, turns, council.meals::request);
+        opening.vacated = council.nights::vacated;
+        opening.table = (resident, resume) -> council.meals.interrupts(resident, resume) || council.nights.interrupts(resident, resume);
+        council.nights.activate();
         queue.post(0, TurnQueue.Lane.REVIEW, "economy/forecast-due", council.forecast::begin);
         return new Session(0, state, owners, opening, queue, days, report, council);
     }

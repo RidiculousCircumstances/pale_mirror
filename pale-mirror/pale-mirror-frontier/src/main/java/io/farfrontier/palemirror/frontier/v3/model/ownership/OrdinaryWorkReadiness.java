@@ -17,7 +17,7 @@ public final class OrdinaryWorkReadiness {
             return !open ? Reason.OUTSIDE_WORK_WINDOW
                     : member.isEmpty() ? Reason.HOUSEHOLD_MEMBER_NOT_OBSERVED
                     : member.orElseThrow().meal().isPresent() ? Reason.MEAL_IN_PROGRESS
-                    : member.orElseThrow().sleep().isPresent() ? Reason.ASLEEP : sleepy ? Reason.NEEDS_SLEEP : Reason.PERMITTED;
+                    : member.orElseThrow().sleep().filter(HouseholdSleep::occupies).isPresent() ? Reason.ASLEEP : sleepy ? Reason.NEEDS_SLEEP : Reason.PERMITTED;
         }
         public boolean permitted() { return reason() == Reason.PERMITTED; }
 
@@ -51,6 +51,18 @@ public final class OrdinaryWorkReadiness {
         boolean sleepy = life.rest().isPresent() && member.flatMap(SettlementActivityState.Person::fatigue)
                 .filter(fatigue -> RestTimetable.of(person.id(), life.dayTicks(), life.rest().orElseThrow()).sleepy(fatigue, life.rest().orElseThrow(), tick)).isPresent();
         return new Admission(SettlementDailySchedule.from(life).admitsWork(tick), member, sleepy);
+    }
+    /** Someone in bed, or who should be there, is offered no new work of any kind. */
+    public static boolean needsSleep(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person, long tick) {
+        var admission = admission(rules, household, person, tick);
+        return admission.sleepy() || admission.member().flatMap(SettlementActivityState.Person::sleep).filter(HouseholdSleep::occupies).isPresent();
+    }
+    /** Food that is really there comes before bed, unless the person can no longer stand. */
+    public static boolean mealBeforeSleep(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person,
+            FungibleResourceLedger stock, Collection<ContainerRecord> containers, long tick) {
+        var observed = read(rules, household, person, stock, containers, tick);
+        return observed.hungry() && !observed.foodStockAbsent() && observed.admission().member().flatMap(SettlementActivityState.Person::fatigue)
+                .filter(fatigue -> fatigue.through(tick, rules.residentLife().rest().orElseThrow()).restUnits() > 0).isPresent();
     }
     public static Observation read(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person,
             FungibleResourceLedger stock, Collection<ContainerRecord> containers, long tick) {

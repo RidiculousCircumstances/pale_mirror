@@ -59,7 +59,7 @@ final class FrontierV3SeatAttempt {
         var proof = actuation.filter(value -> FrontierV3SupportedBodyCapture.observe(level, actor)
                 .filter(body.body().location().body()::equals).isPresent()).map(value -> new ActorHotObservation(value, body.sequence()));
         var pose = proof.isEmpty() ? ResidentSeatProgress.Pose.UNKNOWN : provider.seated(use, actor)
-                ? ResidentSeatProgress.Pose.SEATED : !actor.isPassenger() ? ResidentSeatProgress.Pose.STANDING : ResidentSeatProgress.Pose.UNKNOWN;
+                ? ResidentSeatProgress.Pose.SEATED : !actor.isPassenger() && !actor.isSleeping() ? ResidentSeatProgress.Pose.STANDING : ResidentSeatProgress.Pose.UNKNOWN;
         if (use.pendingBody().isEmpty()) {
             var acknowledged = attempts.get(use.execution().actorId());
             if (acknowledged != null && acknowledged.awaitingPublication(use)) return Optional.empty();

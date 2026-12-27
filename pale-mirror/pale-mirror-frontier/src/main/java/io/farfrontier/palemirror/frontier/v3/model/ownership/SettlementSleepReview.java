@@ -20,6 +20,8 @@ public final class SettlementSleepReview {
             if (tick < 0) throw new IllegalArgumentException("sleep is reviewed in canonical time");
         }
     }
+    /** Work that lasts for days keeps its worker's place and continues after the night. An errand is finished first. */
+    private static final Set<ActorActivityKind> CONTINUES_AFTER_SLEEP = Set.of(ActorActivityKind.FORESTRY, ActorActivityKind.EXTRACTION, ActorActivityKind.FIELD_HARVEST);
     private SettlementSleepReview() { }
 
     public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input, FrontierRuleset.ResidentLife life, Set<SeatPlace> beds) {
@@ -96,16 +98,18 @@ public final class SettlementSleepReview {
     private static boolean free(SettlementActivityState state, SeatPlace place) {
         return state.people().values().stream().flatMap(person -> person.sleep().stream()).flatMap(sleep -> sleep.bed().stream()).noneMatch(use -> use.place().id().equals(place.id()));
     }
-    /** Sleep replaces only idleness and leisure. Work first ends or parks by itself, because its worker is no longer fit for it. */
+    /** Sleep replaces idleness and leisure and pauses long work at its next safe step. Other work ends by itself, because its worker is no longer fit for it. */
     private static Optional<ResidentAuthorityChange.Acquire> admission(SettlementActivityState state, ResidentAuthorityState authority) {
         if (authority.pending().isPresent() || !authority.continuations().isEmpty()
                 || !authority.permittedActivities().getOrDefault(state.owner(), Set.of()).contains(ActorActivityKind.REST)) return Optional.empty();
         var current = authority.current().map(ResidentAuthorityState.Grant::execution);
-        if (current.filter(value -> value.activityKind() != ActorActivityKind.PRESENCE && value.activityKind() != ActorActivityKind.LEISURE).isPresent()) return Optional.empty();
+        boolean paused = current.filter(value -> CONTINUES_AFTER_SLEEP.contains(value.activityKind())).isPresent();
+        if (!paused && current.filter(value -> value.activityKind() != ActorActivityKind.PRESENCE && value.activityKind() != ActorActivityKind.LEISURE).isPresent()) return Optional.empty();
         return Optional.of(new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE,
                 Math.incrementExact(authority.acceptedSequences().getOrDefault(state.owner(), 0L))), authority.generation(), current,
                 new ResidentAuthorityChange.Activity(ActorActivityKind.REST, authority.owner().subject(), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.REST).interruption()),
-                current.isEmpty() ? ResidentAuthorityChange.Admission.VACANT : ResidentAuthorityChange.Admission.REPLACE, Optional.empty()));
+                current.isEmpty() ? ResidentAuthorityChange.Admission.VACANT
+                        : paused ? ResidentAuthorityChange.Admission.SUSPEND : ResidentAuthorityChange.Admission.REPLACE, Optional.empty()));
     }
     private static Optional<SettlementActivityState.Changed> ended(SettlementActivityState state, SubjectId actor, SettlementActivityState.Person before, long tick, RestRules rules) {
         return Optional.of(next(state, actor, before, Optional.empty(), tick, rules));

@@ -77,7 +77,7 @@ final class SettlementDig extends SettlementWork {
         }
         if ((current.phase() == MiningJob.Phase.TO_FACE || current.phase() == MiningJob.Phase.TO_STORE
                 || current.phase() == MiningJob.Phase.DRAIN) && current.stock().isEmpty() && current.toolRequest().isEmpty()
-                && pausedForMeal(() -> mines.publish(inspect(Optional.empty()).orElseThrow()))) return;
+                && paused(() -> mines.publish(inspect(Optional.empty()).orElseThrow()))) return;
         var proposed = inspect(Optional.empty());
         if (proposed.isPresent()) {
             mines.publish(proposed.orElseThrow());

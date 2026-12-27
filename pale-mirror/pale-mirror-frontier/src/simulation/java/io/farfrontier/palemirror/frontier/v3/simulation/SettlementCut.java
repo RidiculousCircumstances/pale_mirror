@@ -150,7 +150,7 @@ final class SettlementCut extends SettlementWork {
         }
         if ((current.phase() == ForestryJob.Phase.TO_TREE && !exitReady || current.phase() == ForestryJob.Phase.TO_STORE
                 || current.phase() == ForestryJob.Phase.DRAIN) && current.stock().isEmpty() && current.toolRequest().isEmpty()
-                && pausedForMeal(() -> forest.publish(inspect(Optional.empty()).orElseThrow()))) return;
+                && paused(() -> forest.publish(inspect(Optional.empty()).orElseThrow()))) return;
         if (!seekTree(current)) return;
         var proposed = inspect(Optional.empty());
         nextTree = Optional.empty();

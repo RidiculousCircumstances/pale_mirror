@@ -258,6 +258,8 @@ final class FrontierV3ActorBodyController {
                 permission = surface -> original.apply(surface.equals(grounded) ? pose.supportingSurface() : surface);
             }
         }
+        // A body saved lying down returns standing where its owner now places it; lying down again is a new contact.
+        if (body.isSleeping()) body.stopSleeping();
         final net.minecraft.world.phys.Vec3 point;
         if(spatial.isPresent()) {
             var at=spatial.orElseThrow();var cell=new io.farfrontier.palemirror.frontier.v3.model.BlockPosition((int)Math.floor(at.x()),(int)Math.floor(at.y()),(int)Math.floor(at.z()));

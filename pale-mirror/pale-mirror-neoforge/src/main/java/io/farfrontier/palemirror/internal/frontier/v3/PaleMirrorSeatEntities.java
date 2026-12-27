@@ -13,6 +13,7 @@ public final class PaleMirrorSeatEntities {
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, PaleMirrorMod.MOD_ID);
     private static DeferredHolder<EntityType<?>, EntityType<FrontierV3SeatEntity>> seat;
     public static void register(IEventBus bus) {
+        FrontierV3SeatProvider.register(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat.Kind.BED, new FrontierV3BedPlace());
         if (!ModList.get().isLoaded("handcrafted")) return;
         FrontierV3SeatProvider.register(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat.Kind.HANDCRAFTED_CHAIR, new FrontierV3HandcraftedSeating());
         FrontierV3SeatProvider.register(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat.Kind.HANDCRAFTED_BENCH, new FrontierV3HandcraftedSeating());
