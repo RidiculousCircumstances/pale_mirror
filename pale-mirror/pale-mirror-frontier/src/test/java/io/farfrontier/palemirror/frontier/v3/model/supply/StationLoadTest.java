@@ -17,7 +17,7 @@ class StationLoadTest {
         assertEquals(21, load.batches());
         assertEquals(Map.of("wheat", 63L), load.inputs());
         assertEquals(100, load.startsAt());
-        assertEquals(1, 1 + StationLoad.full(List.of(), part -> true, 21).stream().count());
+        assertTrue(StationLoad.full(List.of(), part -> true, 21).isEmpty());
     }
 
     @Test void otherWorkPlannedInBetweenIsNotKeptWaiting() {

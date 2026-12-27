@@ -31,7 +31,9 @@ public final class SimulationMain {
             if (args[0].equals("compare")) return ExperimentComparison.compare(options, out);
             if (args[0].equals("inspect")) return OwnerArchive.inspect(options, out);
             if (args[0].equals("replay")) return replay(options, out);
-            return ScenarioRun.execute(args[0], options, out);
+            try (var knowledge = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.isolated()) {
+                return ScenarioRun.execute(args[0], options, out);
+            }
         } catch (UnsupportedOperationException unsupported) {
             error.println("UNSUPPORTED " + unsupported.getMessage());
             return 3;

@@ -37,6 +37,9 @@ public final class PedestrianRoutePlanning {
             current = DIRECT;
         } };
     }
+    /** One complete run answers from its own knowledge. The process-wide default keeps
+     * earlier answers, and those choose between equally long paths of the next run. */
+    public static AutoCloseable isolated() { return bind(new CachedDirectPlanner()); }
     public static PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
         return query(geometry, start, target, PedestrianRouteExtent.COMPLETE);
     }
