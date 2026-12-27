@@ -111,7 +111,7 @@ final class SettlementFieldJob extends SettlementWork {
         }
         var rules = opening.state.world.ruleset();
         var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
-        if (!admission.permitted()) {
+        if (!admission.permits(true)) {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
                     "readiness", admission.reason(), "next", due, "worker", actor.value(), "held", implement == null ? "NONE" : item().item().custody()));
@@ -183,13 +183,13 @@ final class SettlementFieldJob extends SettlementWork {
         var tools = opening.equipment();
         var readiness = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
         var boundary = CultivationWorkReview.fieldBoundary(rules, farm, task, owners.economy(), item(),
-                stock, readiness.permitted(), missing > 0, dispatch.quantity());
+                stock, readiness.permits(true), missing > 0, dispatch.quantity());
         if (boundary == CultivationWorkReview.FieldBoundary.DELIVER && task.phase() == CultivationJob.Phase.SELECT_CELL)
             audit.add(Map.of("tick", at, "resident", actor.value(), "carries", kind.name(), "load", dispatch.quantity(), "stored", dispatch.stored(),
                     "committed", dispatch.committed(), "minimum", batch.minimum(),
-                    "ripe", CultivationProductionRequests.harvestAvailable(farm, stock, site), "missing", missing, "shift", readiness.permitted()));
+                    "ripe", CultivationProductionRequests.harvestAvailable(farm, stock, site), "missing", missing, "shift", readiness.permits(true)));
         var target = Optional.<ResourceFieldWorkTarget>empty();
-        if (boundary == CultivationWorkReview.FieldBoundary.SELECT_CELL && readiness.permitted()) {
+        if (boundary == CultivationWorkReview.FieldBoundary.SELECT_CELL && readiness.permits(true)) {
             var admission = task.equipment().map(value -> CultivationProductionRequests.admission(stock, farm, site,
                     person().profile().orElseThrow(), item().item(), rules, tools));
             boolean accepted = missing > 0 && admission.flatMap(CultivationProductionRequests.Admission::use).isPresent();
@@ -221,7 +221,7 @@ final class SettlementFieldJob extends SettlementWork {
         var input = new CultivationWorkReview.Input(actor, Optional.of(task), person(), body(), owners.economy(),
                 Optional.ofNullable(item()), stock, Optional.empty(), Optional.of(cold), Optional.empty(), target, action(task),
                 effect, deposit, Optional.empty(), visit, Optional.empty(),
-                task.phase() == CultivationJob.Phase.DEPOSIT && task.delivery().filter(this::receiverFull).isPresent(), readiness.permitted(),
+                task.phase() == CultivationJob.Phase.DEPOSIT && task.delivery().filter(this::receiverFull).isPresent(), readiness.permits(true),
                 missing > 0, dispatch.quantity(), at, returning(task), Optional.empty(), yield, tools).fit(OrdinaryWorkReadiness.fitnessPermille(rules, opening.population.view(), actor, at));
         return CultivationWorkReview.review(farm, rules, input);
     }

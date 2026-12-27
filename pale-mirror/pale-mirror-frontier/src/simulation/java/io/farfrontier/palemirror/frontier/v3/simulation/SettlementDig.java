@@ -116,7 +116,7 @@ final class SettlementDig extends SettlementWork {
         }
         var rules = opening.state.world.ruleset();
         var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
-        if (current.phase() == MiningJob.Phase.DRAIN && !admission.permitted()) {
+        if (current.phase() == MiningJob.Phase.DRAIN && !admission.permits(true)) {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
                     "readiness", admission.reason(), "next", due, "worker", actor.value(), "held", item().item().custody()));
@@ -163,7 +163,7 @@ final class SettlementDig extends SettlementWork {
         var captured = new MiningWorkReview.Input(actor, current, person(), body(), owners.economy(), item(), owners.stock(),
                 Optional.empty(), Optional.of(cold), offer, toolAction, effect, current.flatMap(this::destination), Optional.empty(),
                 current.flatMap(this::transfer),
-                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permitted(), at, current.flatMap(this::returning))
+                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permits(current.isPresent()), at, current.flatMap(this::returning))
                 .fit(OrdinaryWorkReadiness.fitnessPermille(rules, opening.population.view(), actor, at));
         return MiningWorkReview.review(mines.state(), rules, captured);
     }

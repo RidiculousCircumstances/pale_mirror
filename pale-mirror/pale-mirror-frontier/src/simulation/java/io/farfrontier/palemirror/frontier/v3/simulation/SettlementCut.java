@@ -183,7 +183,7 @@ final class SettlementCut extends SettlementWork {
         }
         var rules = opening.state.world.ruleset();
         var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
-        if (current.phase() == ForestryJob.Phase.DRAIN && !admission.permitted()) {
+        if (current.phase() == ForestryJob.Phase.DRAIN && !admission.permits(true)) {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
                     "readiness", admission.reason(), "next", due, "worker", actor.value(), "held", item().item().custody()));
@@ -198,7 +198,7 @@ final class SettlementCut extends SettlementWork {
     private boolean seekTree(ForestryJob current) {
         if (current.phase() != ForestryJob.Phase.DRAIN || current.work().isPresent() || grant().isEmpty() || body().travel().isPresent()
                 || item().retired() || !OrdinaryWorkReadiness.admission(opening.state.world.ruleset(), opening.population.view(),
-                    person().profile().orElseThrow(), queue.dispatch().tick()).permitted()
+                    person().profile().orElseThrow(), queue.dispatch().tick()).permits(true)
                 || !owners.economy().permissions().permits(ResidentWorkKind.FORESTRY, actor)
                 || StationSupplyPlanning.maintenanceBacked(owners.stock(), implement)
                 || TimberProductionRequests.select(owners.stock(), forest.state()).availableItems().isEmpty()) {
@@ -270,7 +270,7 @@ final class SettlementCut extends SettlementWork {
         var captured = new ForestryWorkReview.Input(actor, current, a, b, owners.economy(), opening.tools.get(implement), owners.stock(),
                 Optional.empty(), Optional.of(physical), offer, transferIntent(), effect,
                 current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer),
-                current.filter(task -> task.phase() == ForestryJob.Phase.DEPOSIT).flatMap(ForestryJob::delivery).filter(this::receiverFull).isPresent(), admission.permitted(), turn.tick(), current.flatMap(this::returning),
+                current.filter(task -> task.phase() == ForestryJob.Phase.DEPOSIT).flatMap(ForestryJob::delivery).filter(this::receiverFull).isPresent(), admission.permits(current.isPresent()), turn.tick(), current.flatMap(this::returning),
                 exitRefused, nextTree, Optional.empty(), false, exitReady,
                 current.filter(task -> task.phase() == ForestryJob.Phase.DRAIN && task.work().isEmpty()).flatMap(task -> GrovePlanting.next(opening.state.world, forest.state(),
                         b.body().location().supportingSurface(), rejected.keySet(), turn.tick())))

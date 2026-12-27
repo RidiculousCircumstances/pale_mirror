@@ -24,8 +24,8 @@ public final class SettlementRestReview {
             if (tick < 0) throw new IllegalArgumentException("rest is reviewed in canonical time");
         }
     }
-    /** Work that lasts for days keeps its worker's place and continues after the night. An errand is finished first. */
-    private static final Set<ActorActivityKind> CONTINUES_AFTER_SLEEP = Set.of(ActorActivityKind.FORESTRY, ActorActivityKind.EXTRACTION, ActorActivityKind.FIELD_HARVEST, ActorActivityKind.GUARD);
+    /** Work that lasts for days keeps its worker's place and tool and continues after the night or a break. An errand is finished first. */
+    private static final Set<ActorActivityKind> CONTINUES_AFTER_REST = Set.of(ActorActivityKind.FORESTRY, ActorActivityKind.EXTRACTION, ActorActivityKind.FIELD_HARVEST, ActorActivityKind.GUARD);
     private SettlementRestReview() { }
 
     public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input, FrontierRuleset.ResidentLife life, Set<SeatPlace> places) {
@@ -118,13 +118,12 @@ public final class SettlementRestReview {
     private static boolean free(SettlementActivityState state, SeatPlace place) {
         return state.people().values().stream().flatMap(person -> person.rest().stream()).flatMap(sleep -> sleep.seat().stream()).noneMatch(use -> use.place().id().equals(place.id()));
     }
-    /** Rest replaces idleness. Sleep pauses long work at its next safe step; other work ends by itself, because its worker is no longer fit for it.
-     * Free time waits for the end of any work, except that a guard off watch keeps the appointment. */
+    /** Rest replaces idleness. It pauses long work at its next safe step; other work ends by itself, because its worker takes nothing new. */
     private static Optional<ResidentAuthorityChange.Acquire> admission(SettlementActivityState state, ResidentAuthorityState authority, ActorActivityKind kind) {
         if (authority.pending().isPresent() || !authority.continuations().isEmpty()
                 || !authority.permittedActivities().getOrDefault(state.owner(), Set.of()).contains(kind)) return Optional.empty();
         var current = authority.current().map(ResidentAuthorityState.Grant::execution);
-        boolean paused = current.filter(value -> kind == ActorActivityKind.REST ? CONTINUES_AFTER_SLEEP.contains(value.activityKind()) : value.activityKind() == ActorActivityKind.GUARD).isPresent();
+        boolean paused = current.filter(value -> CONTINUES_AFTER_REST.contains(value.activityKind())).isPresent();
         if (!paused && current.filter(value -> value.activityKind() != ActorActivityKind.PRESENCE && value.activityKind() != ActorActivityKind.LEISURE).isPresent()) return Optional.empty();
         return Optional.of(new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE,
                 Math.incrementExact(authority.acceptedSequences().getOrDefault(state.owner(), 0L))), authority.generation(), current,

@@ -742,7 +742,7 @@ final class FrontierV3OwnedForestryWork {
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
-        boolean ordinary = readiness.permitted();
+        boolean ordinary = readiness.permits(job != null);
         var alternateApproach = Optional.<SurfaceAnchor>empty();
         boolean awaitingAlternate = false;
         // Only an active search for a follow-up during work may defer the rejection.

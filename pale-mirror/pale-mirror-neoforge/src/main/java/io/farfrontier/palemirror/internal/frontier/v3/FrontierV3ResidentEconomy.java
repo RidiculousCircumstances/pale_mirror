@@ -1315,6 +1315,8 @@ final class FrontierV3ResidentEconomy {
                         tick + (sleep.seat().filter(use -> use.pendingBody().isPresent()).isPresent() ? 1 : hot.isEmpty() ? 200 : sleep.asleep() && !sleep.seatSettled() ? 40 : 5)));
                 if (sleep != null && sleep.atLeisure() && hot.isPresent() && resident != null) FrontierV3OwnedResidentBehaviour.present(level, resident, pastime(level, sleep, resident), sleep.phaseAt(), hot.orElseThrow(), tick);
                 else if (called && !mealFirst) schedule(actor, tick + 200);
+                // Their work goes on until it can be paused, so somebody has to come back for them.
+                else if (sleep == null && !called && (tired || SettlementRestReview.wantsLeisure(actor, activity, shift, life, false, tick))) schedule(actor, tick + 20);
                 return false;
             }
             progress.ifPresent(value -> seatReviews.put(actor, value));

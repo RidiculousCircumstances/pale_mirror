@@ -21,6 +21,8 @@ public final class OrdinaryWorkReadiness {
                     : member.orElseThrow().rest().filter(HouseholdRest::occupies).isPresent() ? Reason.RESTING : needsRest ? Reason.NEEDS_REST : Reason.PERMITTED;
         }
         public boolean permitted() { return reason() == Reason.PERMITTED; }
+        /** Wanting rest stops a person from starting work, never the work they already do: the household pauses that when they really go. */
+        public boolean permits(boolean working) { return permitted() || working && reason() == Reason.NEEDS_REST; }
 
         public Observation observe(FrontierRuleset rules, ResidentProfile person, FungibleResourceLedger stock,
                 Collection<ContainerRecord> containers, long tick) {

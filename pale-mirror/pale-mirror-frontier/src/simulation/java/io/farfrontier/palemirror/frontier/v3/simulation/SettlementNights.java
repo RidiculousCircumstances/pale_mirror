@@ -42,7 +42,8 @@ final class SettlementNights {
     /** Long work asks this at a settled step. True when its worker goes to bed; the delivery runs once they are up. */
     boolean interrupts(SubjectId id, TurnQueue.Delivery resume) {
         if (rules().rest().isEmpty() || active.containsKey(id)
-                || !SettlementRestReview.tired(id, opening.population.view().people().get(id), Optional.empty(), rules(), now())) return false;
+                || !SettlementRestReview.tired(id, opening.population.view().people().get(id), Optional.empty(), rules(), now())
+                    && !SettlementRestReview.wantsLeisure(id, opening.population.view().people().get(id), Optional.empty(), rules(), false, now())) return false;
         var night = new Night(id);
         if (!night.review()) return false;
         waiting.remove(id); active.put(id, night); paused.put(id, resume); night.advance();

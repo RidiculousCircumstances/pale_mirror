@@ -704,7 +704,7 @@ final class FrontierV3OwnedFieldWork {
         long harvestCellLimit = harvestAdmitted ? harvestAdmission.cellIdLimit() : 0;
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
-        boolean ordinary = readiness.permitted();
+        boolean ordinary = readiness.permits(job != null);
         if (ordinary && demandAdvice.isEmpty() && job != null && job.toolRequest().isEmpty()
                 && (job.phase() == CultivationJob.Phase.TO_TOOL || job.phase() == CultivationJob.Phase.TAKE_TOOL)
                 && tool.state().orElseThrow().bodyCustodyReleased(actor)

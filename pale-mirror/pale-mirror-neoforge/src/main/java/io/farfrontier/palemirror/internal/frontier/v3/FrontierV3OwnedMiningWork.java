@@ -389,7 +389,7 @@ final class FrontierV3OwnedMiningWork {
         // Completion-only restricts discovery, not the meaning of a work gate.
         // A made-up false here discards the retained next cut while depositing.
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        boolean ordinary = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime()).permitted();
+        boolean ordinary = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime()).permits(job != null);
         var deposit = job != null && job.phase() == MiningJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(),
                         job.loadedCargo(resources.state().orElseThrow().resources()).orElse(job.cargoAccounts().getFirst()), List.of(job.returnTo())),
                 coldActor.isPresent(), currentOnly).order() : Optional.<ActorContainerItemOrder>empty();

@@ -159,4 +159,13 @@ class SettlementRestTest {
         assertEquals(REST.veryTiredWorkPermille(), OrdinaryWorkReadiness.fitnessPermille(rules, home, ACTOR, 90_000)); assertEquals(1_000, OrdinaryWorkReadiness.fitnessPermille(BOOT.ruleset(), home, ACTOR, 90_000));
         assertEquals(616, ResidentWorkStatistics.slowed(880, 700)); assertEquals(1, ResidentWorkStatistics.slowed(1, 700));
     }
+    @Test void wantingRestStopsNewWorkButNotWorkInHand() {
+        var rules = RESTING.ruleset(); var home = SettlementActivityState.fresh(HOUSE, HOME.residents().stream().map(Resident::id).toList(), rules.residentLife());
+        var profile = HumanPopulation.initialProfile(RESTING, HOME.residents().stream().filter(value -> value.id().equals(ACTOR)).findFirst().orElseThrow(), 0);
+        var fresh = OrdinaryWorkReadiness.admission(rules, home, profile, 5_000); assertTrue(fresh.permits(false)); assertTrue(fresh.permits(true));
+        for (long tick : new long[] {10_100, 40_000}) {
+            var weary = OrdinaryWorkReadiness.admission(rules, home, profile, tick); assertEquals(OrdinaryWorkReadiness.Reason.NEEDS_REST, weary.reason());
+            assertFalse(weary.permits(false)); assertTrue(weary.permits(true));
+        }
+    }
 }
