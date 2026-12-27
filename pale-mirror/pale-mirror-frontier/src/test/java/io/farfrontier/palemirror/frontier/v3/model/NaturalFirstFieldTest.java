@@ -125,7 +125,7 @@ class NaturalFirstFieldTest {
                 new SurveyedTerrain(-64,320,palette,List.of(climate),tiles));
         return FrontierWorldState.initial(FrontierBootstrapper.create(world,140,rules,TerrainSurfacePlan.surveyed(survey)));
     }
-    private static FrontierWorldState orderedTowns() {
+    static FrontierWorldState orderedTowns() {
         return world(new SurfaceClimate("test:plain", 700, 700, true, false), false,
                 FrontierRulesets.installed("frontier-v3-natural-solo-30-r15"));
     }
@@ -165,6 +165,14 @@ class NaturalFirstFieldTest {
             for (var foreign : List.of("minecraft:bread", "minecraft:coal", "minecraft:oak_log", "minecraft:stone_axe")) assertFalse(policy.filter().accepts(foreign), foreign);
         }
         assertTrue(stores.stream().anyMatch(policy -> !yard.contains(policy) && policy.filter().accepts("minecraft:wheat")), "grain still has a place in town");
+
+        // A field worker beside a town store still carries the harvest to the farm; without the farm the nearest store takes it.
+        var grain = io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan.compile(bootstrap).stream().map(entry -> entry.container())
+                .filter(store -> ResourceStorageSelection.permits(store, home.id(), "minecraft:wheat", java.util.Set.of(ResourceStorageRole.WAREHOUSE))).toList();
+        var beside = stores.stream().filter(policy -> !yard.contains(policy) && policy.filter().accepts("minecraft:wheat")).findFirst().orElseThrow().endpoint();
+        var order = grain.stream().sorted(ResourceStorageSelection.receivingOrder(beside.station().support())).map(store -> store.storage().orElseThrow()).toList();
+        assertTrue(yard.contains(order.getFirst()));
+        assertEquals(beside.station(), order.get(yard.size()).endpoint().station());
     }
     @Test void fieldsAreOpenedOutsideTheTown() {
         var state = orderedTowns(); var home = state.bootstrap().settlements().getFirst(); var town = territory(home);

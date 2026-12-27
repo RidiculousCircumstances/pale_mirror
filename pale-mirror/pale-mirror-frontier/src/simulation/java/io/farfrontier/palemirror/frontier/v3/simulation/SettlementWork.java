@@ -267,7 +267,8 @@ abstract class SettlementWork {
         var facts = ActorActuationFacts.owned(body().body().owner(), origin, Optional.empty(), person());
         var map = PedestrianLocalDeparture.forOwnedResident(context, person().profile().orElseThrow(), facts,
                 PedestrianLocalDeparture.interiorPassages(context, home, origin.supportingSurface()));
-        for (var store : SettlementManufacturing.storageCandidates(home, opening.state.storage, product)) {
+        for (var store : SettlementManufacturing.storageCandidates(home, opening.state.storage, product).stream()
+                .sorted(ResourceStorageSelection.receivingOrder(origin.supportingSurface().support())).toList()) {
             var id = store.id();
             var container = stock.sources().containers().get(id);
             var target = new ResourceCustody.Container(id);

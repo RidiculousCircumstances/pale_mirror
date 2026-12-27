@@ -46,6 +46,8 @@ public final class AuthoredStoragePlan {
 
     /** Above every warehouse zone: the harvest and the hoes stay at the farm, and couriers bring grain to town by the stack. */
     private static final int YARD_PRIORITY = 90;
+    /** Whether this store belongs to the farm and holds what its fields give and need. */
+    public static boolean fieldYard(ContainerRecord store) { return store.storage().filter(policy -> policy.priority() == YARD_PRIORITY).isPresent(); }
     private static ResourceStorageFilter fieldYard(FrontierRuleset rules) {
         var kinds = new HashSet<String>();
         rules.fields().cultivationCrops().forEach(crop -> kinds.add(crop.resourceKind()));

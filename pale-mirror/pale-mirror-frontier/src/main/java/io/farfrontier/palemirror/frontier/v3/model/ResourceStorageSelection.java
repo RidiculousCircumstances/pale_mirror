@@ -218,6 +218,12 @@ public final class ResourceStorageSelection {
                         .thenComparingLong(policy -> distance(origin, policy.endpoint().station()))
                         .thenComparing(policy -> policy.endpoint().containerId()));
     }
+    /** Where a worker with a load asks first: the yard that keeps these goods, then the nearest store. */
+    public static Comparator<ContainerRecord> receivingOrder(BlockPosition origin) {
+        return Comparator.comparing((ContainerRecord store) -> !io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan.fieldYard(store))
+                .thenComparingLong(store -> store.storage().map(policy -> policy.endpoint().station().support().manhattanDistance(origin)).orElse(Long.MAX_VALUE))
+                .thenComparing(ContainerRecord::id);
+    }
     private static java.util.stream.Stream<ResourceStoragePolicy> declared(FrontierWorldState state, SubjectId owner,
             String itemKind, Set<ResourceStorageRole> roles) {
         if (roles.isEmpty()) throw new IllegalArgumentException("storage request must declare its permitted tiers");

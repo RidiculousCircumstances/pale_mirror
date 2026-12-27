@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
@@ -55,6 +56,8 @@ final class FrontierV3OwnedCargo {
         final Optional<ResidentProfile> profile;
         final Set<SurfaceAnchor> excludedContacts;
         final List<ResourceStockGenesis.Source> stores;
+        /** The yard that keeps these goods is asked first. The other stores follow only when nobody can walk to it. */
+        private List<ResourceStockGenesis.Source> asked;
         final Optional<ActorContainerItemOrder> fixedTemplate;
         KnownPedestrianRouteKnowledge knowledge;
         PedestrianAlternativeRoutes<ResourceStockGenesis.Source> approaches;
@@ -70,7 +73,9 @@ final class FrontierV3OwnedCargo {
             this.cold = cold; this.geometry = geometry; latestGeometry = geometry;
             this.job = job; this.anticipated = anticipated; this.kind = kind; this.facts = facts; this.profile = profile;
             origin = anticipated == null ? facts.location().supportingSurface() : anticipated.departure();
-            this.stores = stores; this.excludedContacts = Set.copyOf(excludedContacts);
+            this.stores = stores; asked = fixedTemplate.isPresent() ? stores : stores.stream().filter(value -> AuthoredStoragePlan.fieldYard(value.container())).toList();
+            if (asked.isEmpty()) asked = stores;
+            this.excludedContacts = Set.copyOf(excludedContacts);
             this.fixedTemplate = fixedTemplate; this.geography = job.geographicTravel() ? geography : Optional.empty();
             geographicRead = new FrontierV3GeographicTravel.Read(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, job.admission().operation().producer().subject()));
         }
@@ -121,7 +126,7 @@ final class FrontierV3OwnedCargo {
                 knowledge = profile.map(value -> PedestrianLocalDeparture.forOwnedResident(geometry, value, facts, passages))
                         .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
             }
-            if (approaches == null) approaches = PedestrianAlternativeRoutes.sharedSearch(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
+            if (approaches == null) approaches = PedestrianAlternativeRoutes.sharedSearch(asked, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
                     .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8,
                     point -> geography.isPresent() && !FrontierV3GeographicTravel.localContacts(origin, List.of(point)) ? 1 : 0);
@@ -138,7 +143,11 @@ final class FrontierV3OwnedCargo {
                     throw wait;
                 }
                 if (selectedContact.isEmpty()) return Optional.empty();
-                if (selectedContact.orElseThrow().isEmpty()) return Optional.of(Optional.empty());
+                if (selectedContact.orElseThrow().isEmpty()) {
+                    if (asked.size() == stores.size()) return Optional.of(Optional.empty());
+                    asked = stores; approaches = null;
+                    return Optional.empty();
+                }
                 pickup = selectedContact.orElseThrow().orElseThrow();
             }
             var selected = pickup.value();
