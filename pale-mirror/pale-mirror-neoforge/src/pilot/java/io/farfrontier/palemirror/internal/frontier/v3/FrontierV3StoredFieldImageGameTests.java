@@ -85,11 +85,13 @@ public final class FrontierV3StoredFieldImageGameTests {
                 Set.of(column), Map.of(column, new CultivationSurface.Column(1, CultivationSurface.Residence.DETACHED)), initial.generations());
         var raw = new CompoundTag(); raw.putInt("xPos", -1); raw.putInt("zPos", -1); raw.putString("Status", "minecraft:full");
         var sections = new ListTag(); var ground = Blocks.GRASS_BLOCK.defaultBlockState(); var cover = Blocks.SHORT_GRASS.defaultBlockState();
+        var tall = Blocks.TALL_GRASS.defaultBlockState(); var upper = tall.setValue(DoublePlantBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER);
         sections.add(section(3, Map.of(soilA.support(), ground, soilB.support(), ground)));
-        sections.add(section(4, Map.of(layout.requireCell(a).crop(), cover, layout.requireCell(b).crop(), cover))); raw.put("sections", sections);
+        sections.add(section(4, Map.of(layout.requireCell(a).crop(), tall, layout.requireCell(a).crop().offset(0, 1, 0), upper, layout.requireCell(b).crop(), cover))); raw.put("sections", sections);
         var result = new FrontierV3StoredFieldImage(raw, column).project(ResourceSiteKind.WHEAT_FIELD, initial.tilled(a), source.beginLoad(initial, column));
         helper.assertTrue(result.conflicts().isEmpty(), "wild grass is not a foreign change");
-        helper.assertTrue(block(result.raw(), soilA.support()).is(Blocks.FARMLAND) && block(result.raw(), layout.requireCell(a).crop()).isAir(), "tilling removes the grass above");
+        helper.assertTrue(block(result.raw(), soilA.support()).is(Blocks.FARMLAND) && block(result.raw(), layout.requireCell(a).crop()).isAir()
+                && block(result.raw(), layout.requireCell(a).crop().offset(0, 1, 0)).isAir(), "tilling removes the grass above");
         helper.assertTrue(block(result.raw(), soilB.support()).equals(ground) && block(result.raw(), layout.requireCell(b).crop()).equals(cover), "untouched ground keeps its grass");
         helper.succeed();
     }

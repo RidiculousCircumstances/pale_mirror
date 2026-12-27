@@ -182,8 +182,11 @@ final class FrontierV3OwnedFieldEffect {
     /** Tilling first tears out the wild grass above the soil; every other work changes one block. */
     private static List<FrontierV3ManagedBlockWrites.PlannedWrite> writes(ServerLevel level, CultivationJob.CellWork work, BlockPos target, BlockPos crop, BlockState after) {
         var change = new FrontierV3ManagedBlockWrites.PlannedWrite(target, after);
-        return work.outcome() != ResourceFieldCycle.WorkOutcome.TILLED || level.getBlockState(crop).is(Blocks.AIR) ? List.of(change)
-                : List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(crop, Blocks.AIR.defaultBlockState()), change);
+        var cover = level.getBlockState(crop);
+        if (work.outcome() != ResourceFieldCycle.WorkOutcome.TILLED || cover.is(Blocks.AIR)) return List.of(change);
+        var cleared = new FrontierV3ManagedBlockWrites.PlannedWrite(crop, Blocks.AIR.defaultBlockState());
+        return FrontierV3FieldBlocks.upperHalf(cover, level.getBlockState(crop.above()))
+                ? List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(crop.above(), Blocks.AIR.defaultBlockState()), cleared, change) : List.of(cleared, change);
     }
     private static boolean write(ServerLevel level, List<FrontierV3ManagedBlockWrites.PlannedWrite> writes) {
         for (var write : writes) if (!FrontierV3FieldBlocks.updateLoaded(level, write.position(), write.replacement())) return false;

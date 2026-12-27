@@ -33,6 +33,11 @@ final class FrontierV3FieldBlocks {
         return crop.is(Blocks.AIR) || soil != null && soil.untilled() && io.farfrontier.palemirror.frontier.v3.model.agriculture.GroundCover.covers(
                 net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(crop.getBlock()).toString());
     }
+    /** The second half of a wild plant whose lower half stands in the crop space. */
+    static boolean upperHalf(BlockState lower, BlockState above) {
+        return above.is(lower.getBlock()) && io.farfrontier.palemirror.frontier.v3.model.agriculture.GroundCover.tall(
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(lower.getBlock()).toString());
+    }
     static ResourceFieldCycle.Soil soil(BlockState block) {
         return ResourceFieldCycle.Soil.fromBlock(net.minecraft.core.registries.BuiltInRegistries.BLOCK
                 .getKey(block.getBlock()).toString());

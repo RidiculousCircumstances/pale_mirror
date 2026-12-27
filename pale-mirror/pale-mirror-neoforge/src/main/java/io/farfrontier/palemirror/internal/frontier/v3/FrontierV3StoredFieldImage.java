@@ -54,6 +54,8 @@ final class FrontierV3StoredFieldImage {
             if (next.soil() != before.soil()) {
                 blocks.set(cell.soil().support(), FrontierV3FieldBlocks.soil(next.soil()));
                 // Breaking the ground also tore out the grass that grew on it.
+                var above = cell.crop().offset(0, 1, 0); var cover = blocks.block(cell.crop());
+                if (!cover.isAir() && FrontierV3FieldBlocks.upperHalf(cover, blocks.block(above))) blocks.set(above, Blocks.AIR.defaultBlockState());
                 if (next.crop() == ResourceFieldCycle.Crop.ABSENT) blocks.set(cell.crop(), Blocks.AIR.defaultBlockState());
             }
             if (next.crop() != before.crop() || next.growthStage() != before.growthStage())

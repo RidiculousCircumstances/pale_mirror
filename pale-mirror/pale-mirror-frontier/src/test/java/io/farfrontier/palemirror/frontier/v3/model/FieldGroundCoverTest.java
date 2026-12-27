@@ -17,14 +17,14 @@ class FieldGroundCoverTest {
     @Test void grassAndFlowersAreFieldLandOnlyWhenTheRulesLetFarmersClearThem() {
         var soil = block("minecraft:grass_block");
         assertTrue(FieldDevelopmentCell.suitable(soil, block("minecraft:air"), false));
-        for (var cover : List.of("minecraft:short_grass", "minecraft:fern", "minecraft:poppy")) {
+        for (var cover : List.of("minecraft:short_grass", "minecraft:fern", "minecraft:poppy", "minecraft:tall_grass", "minecraft:large_fern")) {
             assertTrue(FieldDevelopmentCell.suitable(soil, block(cover), true), cover);
             assertFalse(FieldDevelopmentCell.suitable(soil, block(cover), false), cover);
         }
     }
     @Test void nothingElseAboveTheSoilIsEverClearedForAField() {
         var soil = block("minecraft:grass_block");
-        for (var kept : List.of("minecraft:tall_grass", "minecraft:large_fern", "minecraft:oak_sapling", "minecraft:sweet_berry_bush",
+        for (var kept : List.of("minecraft:oak_sapling", "minecraft:sweet_berry_bush",
                 "minecraft:wheat", "minecraft:oak_log", "minecraft:torch", "minecraft:stone", "minecraft:water"))
             assertFalse(FieldDevelopmentCell.suitable(soil, block(kept), true), kept);
         assertFalse(FieldDevelopmentCell.suitable(soil, block("minecraft:short_grass", Sample.Permission.PROTECTED), true));
