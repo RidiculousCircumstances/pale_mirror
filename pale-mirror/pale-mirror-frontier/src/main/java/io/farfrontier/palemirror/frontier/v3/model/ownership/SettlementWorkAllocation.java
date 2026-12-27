@@ -286,8 +286,9 @@ final class SettlementWorkAllocation {
     }
 
     /** Fills up a fuel trip that has to be made anyway. It takes only free fuel that no selected recipe uses as
-     * an ingredient, and leaves the next dated work of every other station its share. */
-    void fillFuelTrip(SettlementProductionPlan.Step step, int lot, Set<String> feedstock, Collection<SettlementProductionPlan.Step> candidates,
+     * an ingredient, and leaves the next dated work of every other station its share. Of the rest one part in
+     * {@code share} may go. */
+    void fillFuelTrip(SettlementProductionPlan.Step step, int lot, int share, Set<String> feedstock, Collection<SettlementProductionPlan.Step> candidates,
             Map<CanonicalOwnerId, ProductionStationOwnerState> stations, Collection<LogisticsJob> couriers) {
         if (step.fuelPort().isEmpty() || fuelPickups.contains(step.id())) return;
         var port = step.fuelPort().orElseThrow();
@@ -298,7 +299,7 @@ final class SettlementWorkAllocation {
         if (step.fuels().keySet().stream().anyMatch(other -> !other.equals(kind) && SettlementProductionPlanning.present(stock, port, other) > 0)) return;
         long covered = budget.covered(use(step, port, kind));
         long incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), port, kind);
-        long spare = budget.free(kind) - nextFuelProtection(step, candidates, stations, couriers).getOrDefault(kind, 0L);
+        long spare = (budget.free(kind) - nextFuelProtection(step, candidates, stations, couriers).getOrDefault(kind, 0L)) / share;
         long more = Math.min(lot - covered - incoming, spare);
         if (more > 0) assign(step, false, Map.of(), Map.of(kind, covered + more));
     }

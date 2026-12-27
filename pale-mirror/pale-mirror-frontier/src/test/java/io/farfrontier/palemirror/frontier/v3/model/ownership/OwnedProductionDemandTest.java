@@ -3265,6 +3265,59 @@ class OwnedProductionDemandTest {
         assertEquals(3, carried.get("filled 3"), carried::toString);
     }
 
+    @Test void aFuelTripToAnotherHearthLeavesHalfOfTheFreeFuelToTheOvens() {
+        var filling = FrontierRulesets.withStationFuelLot(RULES, "test-hearth-lot", 8);
+        var sharing = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15");
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var smelter = station("hearth_lot", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING);
+        var carried = new HashMap<String, Long>();
+        for (int coal : new int[] {1, 5, 40}) for (var rules : List.of(filling, sharing)) {
+            var before = batchStock(Map.of("minecraft:raw_iron", 1, "minecraft:coal", coal));
+            var demand = OwnedProductionDemand.calculateDomestic(new OwnedProductionDemand.Input(rules, HOME, before.stock(), before.stores(), List.of(), List.of(),
+                    household, List.of(smelter), List.of(worker), Map.of("minecraft:iron_ingot", 1L), List.of(), 0, new SupplyPlanningWindow(24000)),
+                    SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var economy = guardEconomy(0);
+            var plan = SettlementProductionPlanning.choose(rules, economy, before.stock(), before.stores(), List.of(), List.of(worker), household,
+                    List.of(smelter), List.of(), demand, 0);
+            var step = plan.step(smelter.owner()).orElseThrow();
+            var after = before.stock().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            carried.put((rules == sharing ? "shared " : "exact ") + coal, after.allocations().remaining()
+                    .getOrDefault(new EconomicResourceUse(step.id(), step.producer(), step.fuelPort().orElseThrow(), "minecraft:coal"), 0L));
+        }
+        assertEquals(Map.of("exact 1", 1L, "exact 5", 1L, "exact 40", 1L, "shared 1", 1L, "shared 5", 3L, "shared 40", 8L), carried);
+    }
+
+    @Test void aTripForOneRepairBringsMaterialForTheNextOnes() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var forge = station("repair_trip", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var carried = new HashMap<String, Long>();
+        for (int cobble : new int[] {1, 5, 40}) for (String profile : List.of("r14", "r15")) {
+            var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-" + profile);
+            var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+            var f = batchStock(Map.of("minecraft:cobblestone", cobble));
+            var tool = new ExactItemStack(new SubjectId("item:trip-repair"), HOME, "minecraft:stone_hoe", 1,
+                    new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 20), new ItemCondition(131, 130));
+            var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, tool.id()),
+                    tool, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+            var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+            var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, HOME, f.stock(), f.stores(), needs, List.of(gear),
+                    household, List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000)));
+            var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), f.stock(), f.stores(), List.of(gear), List.of(worker), household,
+                    List.of(forge), List.of(), demand, 0);
+            var step = plan.step(forge.owner()).orElseThrow();
+            var order = step.preparation().orElseThrow();
+            assertEquals(Optional.of(tool), order.maintenance());
+            assertEquals(Map.of("minecraft:cobblestone", 1), order.materials(), "the order itself stays the same");
+            var after = f.stock().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            carried.put(profile + " " + cobble, after.allocations().remaining()
+                    .getOrDefault(new EconomicResourceUse(step.id(), step.producer(), step.input(), "minecraft:cobblestone"), 0L));
+        }
+        assertEquals(Map.of("r14 1", 1L, "r14 5", 1L, "r14 40", 1L, "r15 1", 1L, "r15 5", 3L, "r15 40", 8L), carried);
+    }
+
     @Test void anAdmittedCoalBatchCanReceiveAFinitePlankPrefixWithoutLosingItsUnmetFuelNeed() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

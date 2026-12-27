@@ -261,8 +261,8 @@ public final class SettlementProductionPlanning {
             finalSteps.add(step);
         }
         // Once every selected step has its share, a trip that has to be made anyway also brings the next portions.
-        rules.labour().commonWork().ifPresent(work -> finalSteps.replaceAll(step -> !ready.contains(step.id())
-                || step.preparation().flatMap(StationSupplyOrder::maintenance).isPresent() ? step
+        // Repairs are no exception: the bench keeps what one tool leaves over for the next.
+        rules.labour().commonWork().ifPresent(work -> finalSteps.replaceAll(step -> !ready.contains(step.id()) ? step
                 : allocation.fillInputTrip(step, work.tripLoad(), finalSteps, stationStates, couriers)));
         int fuelLot = rules.goodsTrade().supplyPlanning().stationFuelLot();
         if (fuelLot > 0) {
@@ -270,7 +270,11 @@ public final class SettlementProductionPlanning {
             demand.chain().forEach(process -> feedstock.addAll(process.inputs().keySet()));
             demand.workplaces().forEach(workplace -> feedstock.addAll(workplace.materials().keySet()));
             finalSteps.stream().filter(step -> ready.contains(step.id()) && step.recipe().equals(BakeryRecipes.BREAD))
-                    .forEach(step -> allocation.fillFuelTrip(step, fuelLot, feedstock, finalSteps, stationStates, couriers));
+                    .forEach(step -> allocation.fillFuelTrip(step, fuelLot, 1, feedstock, finalSteps, stationStates, couriers));
+            // The other hearths come after the ovens and leave half of the free fuel in the store.
+            rules.labour().commonWork().ifPresent(work -> finalSteps.stream()
+                    .filter(step -> ready.contains(step.id()) && !step.recipe().equals(BakeryRecipes.BREAD))
+                    .forEach(step -> allocation.fillFuelTrip(step, work.tripLoad(), 2, feedstock, finalSteps, stationStates, couriers)));
         }
         var withBuffers = ProductionDeliveryContinuations.retainBufferedInputs(stock, finalSteps, couriers, demand);
         // Revalidate the exact order *after* allocating the selected programme.
