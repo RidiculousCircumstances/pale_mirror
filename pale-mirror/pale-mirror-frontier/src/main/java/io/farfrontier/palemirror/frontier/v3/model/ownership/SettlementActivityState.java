@@ -106,13 +106,17 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
             if (!seatSettled()) throw new IllegalArgumentException("occupied or pending dining cannot release its activity");
             return new Meal(admission, activity, storageSupply, Stage.RELEASING, tick, dining, returnTo, Optional.of(request), seat, routeRevision);
         }
+        /** The seat this meal is eaten on right now. Clearing keeps the seat and the phase, but its contact is standing at the return point. */
+        public Optional<SeatUse> seatedContact() {
+            return stage == Stage.ACTIVE && activity.phase() == ResidentMeal.Phase.CONSUME ? seat : Optional.empty();
+        }
         public SurfaceAnchor station() {
             if (stage == Stage.CLEARING) return returnTo;
             return switch (activity.phase()) {
                 case MOVE, TAKE -> supply().station();
                 case CLEAR_ACCESS -> activity.clearingSurface();
                 case MOVE_TO_DINING -> dining;
-                case CONSUME -> seat.map(use -> use.place().contact()).orElse(dining);
+                case CONSUME -> seatedContact().map(use -> use.place().contact()).orElse(dining);
             };
         }
     }

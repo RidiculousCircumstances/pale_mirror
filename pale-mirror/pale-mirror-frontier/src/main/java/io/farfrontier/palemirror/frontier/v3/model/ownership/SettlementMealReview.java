@@ -398,7 +398,7 @@ public final class SettlementMealReview {
         }
         if (phase == ResidentMeal.Phase.MOVE_TO_DINING && meal.seat().isEmpty() && arrived(input, meal.dining()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CONSUME), input.tick()))), state.stock());
-        if ((phase == ResidentMeal.Phase.TAKE || phase == ResidentMeal.Phase.CONSUME && meal.seat().isEmpty()) && !arrived(input, meal.station()))
+        if ((phase == ResidentMeal.Phase.TAKE || phase == ResidentMeal.Phase.CONSUME && meal.seatedContact().isEmpty()) && !arrived(input, meal.station()))
             return changed(state, actor, before.withMeal(Optional.of(reapproach(meal, input))), state.stock());
         if (phase == ResidentMeal.Phase.CONSUME) {
             if (!seatConfirmed(input, meal)) return Optional.empty();

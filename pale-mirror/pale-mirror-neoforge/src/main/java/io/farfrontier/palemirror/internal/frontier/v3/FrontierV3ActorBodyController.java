@@ -294,8 +294,6 @@ final class FrontierV3ActorBodyController {
         body.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,
                 ledger.bodyOperation(declaration.actorId()).orElseThrow().participant().incarnation());
         if (!request.projection().initialize(body)) return Result.CONFLICT;
-        // Every managed body uses the witnessed resource-transfer port, never autonomous Vanilla pickup.
-        body.setCanPickUpLoot(false);
         // Inventory admission belongs to the body owner, not an optional scene/ambient callback.
         var resources = java.util.Objects.requireNonNull(facts.resources().prepare(body));
         if (!resources.ready()) {

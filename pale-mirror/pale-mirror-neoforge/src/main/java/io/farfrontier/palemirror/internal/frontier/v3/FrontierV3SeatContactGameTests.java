@@ -131,7 +131,12 @@ public final class FrontierV3SeatContactGameTests {
         helper.assertTrue(FrontierV3MealContact.arrived(level, fixture.actor(), meal), "the mounted diner must be admitted to eat its carried portion");
         fixture.actor().stopRiding();
         helper.assertFalse(FrontierV3MealContact.arrived(level, fixture.actor(), meal), "a diner that left the chair is no longer at the seated meal");
-        helper.succeed();
+        var clearing = meal.clearing(1).seated(seated.changed(SeatUse.Action.EXIT, true, 1), 1);
+        helper.runAfterDelay(1, () -> {
+            FrontierV3BodyObservation.refreshGroundContact(level, fixture.actor());
+            helper.assertTrue(FrontierV3MealContact.arrived(level, fixture.actor(), clearing), "a diner standing at its return point has finished the meal: " + fixture.actor().position());
+            helper.succeed();
+        });
     }
     private record ContactSubject(Chair fixture, ResidentAuthorityState authority, ActorBodyOwnerState body, WorldBounds bounds) {}
     private static ContactSubject contact(GameTestHelper helper) {
@@ -244,6 +249,24 @@ public final class FrontierV3SeatContactGameTests {
     private static ActorBodyOwnerState changed(ActorBodyOwnerState before, ActorBodyOwnerEvent.Change change, WorldBounds bounds) {
         var event = new ActorBodyOwnerEvent(before.body().owner(), UUID.randomUUID(), before.sequence(), change);
         return ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(before.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(event)), bounds)));
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 100)
+    public static void reloadedResidentLeavesLooseFoodOnTheGround(GameTestHelper helper) {
+        var fixture = chair(helper, false); var level = helper.getLevel(); var actor = fixture.actor();
+        var saved = new net.minecraft.nbt.CompoundTag(); actor.saveWithoutId(saved); actor.load(saved);
+        var stranger = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(8, 31, 8));
+        helper.assertTrue(stranger.canPickUpLoot(), "an ordinary villager keeps its Vanilla pickup");
+        var wheat = new net.minecraft.world.entity.item.ItemEntity(level, actor.getX(), actor.getY(), actor.getZ(),
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHEAT));
+        wheat.setNoPickUpDelay(); wheat.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        helper.assertTrue(level.addFreshEntity(wheat), "loose food must enter the native level");
+        helper.runAfterDelay(20, () -> {
+            helper.assertTrue(actor.getInventory().isEmpty(), "unrecorded food must never occupy a managed pocket: " + actor.getInventory().getItems());
+            helper.assertTrue(wheat.isAlive(), "loose food stays in the world");
+            helper.succeed();
+        });
     }
 
     private record Chair(net.minecraft.world.entity.npc.Villager actor, SeatPlace place, BlockPos chair, WorldId world, ActorActuationId authority) {}

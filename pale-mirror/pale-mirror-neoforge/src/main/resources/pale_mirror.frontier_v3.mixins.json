@@ -22,6 +22,7 @@
     "FrontierV3GroundItemMergeMixin",
     "FrontierV3ChunkPresentationMixin",
     "FrontierV3ResidentInventoryMixin",
+    "FrontierV3ManagedPickupMixin",
     "CalendarLevelDataMixin",
     "CalendarServerLevelDataMixin",
     "FrontierV3GoalNavigationMobMixin",

@@ -12,8 +12,8 @@ import net.minecraft.world.entity.Mob;
 final class FrontierV3MealContact {
     private FrontierV3MealContact() { }
     static boolean arrived(ServerLevel level, Mob resident, SettlementActivityState.Meal meal) {
-        if (meal.activity().phase() == ResidentMeal.Phase.CONSUME && meal.seat().isPresent()) {
-            var seat = meal.seat().orElseThrow();
+        if (meal.seatedContact().isPresent()) {
+            var seat = meal.seatedContact().orElseThrow();
             return seat.phase() == SeatUse.Phase.SEATED && seat.pendingBody().isEmpty()
                     && FrontierV3SeatProvider.find(seat.place().kind()).filter(provider -> provider.seated(seat, resident)).isPresent();
         }
