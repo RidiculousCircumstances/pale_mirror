@@ -70,7 +70,20 @@ public final class FrontierV3SeatContactGameTests {
     @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 200)
     public static void acceptedContactPermissionActuallyEntersExitsAndLeavesNoRepeatedExit(GameTestHelper helper) {
-        var context = contact(helper); var fixture = context.fixture(); var level = helper.getLevel();
+        entersAndLeaves(helper, contact(helper), net.minecraft.world.entity.Mob::isPassenger);
+    }
+    /** The same contact protocol puts a resident to bed: it lies down, is observed lying, and stands up beside the bed. */
+    @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 200)
+    public static void residentLiesDownInItsBedAndGetsUpBesideIt(GameTestHelper helper) {
+        var fixture = bed(helper); var visitor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(4, 31, 4)); var beds = new FrontierV3BedPlace();
+        entersAndLeaves(helper, contact(helper, fixture), actor -> {
+            helper.assertValueEqual(beds.available(helper.getLevel(), fixture.place(), visitor), Optional.of(!actor.isSleeping()), "one bed holds one sleeper");
+            return actor.isSleeping();
+        });
+    }
+    private static void entersAndLeaves(GameTestHelper helper, ContactSubject context, java.util.function.Predicate<net.minecraft.world.entity.Mob> inside) {
+        var fixture = context.fixture(); var level = helper.getLevel();
         var actor = fixture.authority().body().actorId(); var authority = context.authority(); var body = context.body(); var bounds = context.bounds();
         var request = authority.current().orElseThrow().request();
         var attempts = new HashMap<SubjectId, FrontierV3SeatAttempt>();
@@ -91,7 +104,7 @@ public final class FrontierV3SeatContactGameTests {
                 use = prepared.next();
                 helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, current, Optional.empty(), use, Optional.of(action), attempts).isEmpty(),
                         "native invocation cannot itself fabricate the independent body observation");
-                helper.assertTrue(fixture.actor().isPassenger() == (action == SeatUse.Action.ENTER), "the actual body must enter and then leave its exact carrier");
+                helper.assertTrue(inside.test(fixture.actor()) == (action == SeatUse.Action.ENTER), "the actual body must enter and then leave its exact carrier");
                 var observed = FrontierV3SupportedBodyCapture.observe(level, fixture.actor()).orElseThrow(); var previous = current.body().location();
                 current = changed(current, new ActorBodyOwnerEvent.Observed(new ActorBodyInspected(fixture.authority().body(), ActorBodyInspected.Source.INDEXED_LIVING,
                         previous.body(), previous.condition().health(), observed, previous.condition().health(), Optional.of(request.successor()), Optional.empty(), Optional.empty())), bounds);
@@ -106,7 +119,7 @@ public final class FrontierV3SeatContactGameTests {
                     Optional.ofNullable(current.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
             helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, current, Optional.empty(), use, Optional.empty(), attempts).isEmpty(),
                     "the turn after completed EXIT must neither prepare another EXIT nor remount the body");
-            helper.assertFalse(fixture.actor().isPassenger(), "the completed physical exit remains current"); helper.succeed();
+            helper.assertFalse(inside.test(fixture.actor()), "the completed physical exit remains current"); helper.succeed();
         });
     }
     /** A diner on its chair is at its meal; the standing contact alone would return every portion uneaten. */
@@ -139,8 +152,9 @@ public final class FrontierV3SeatContactGameTests {
         });
     }
     private record ContactSubject(Chair fixture, ResidentAuthorityState authority, ActorBodyOwnerState body, WorldBounds bounds) {}
-    private static ContactSubject contact(GameTestHelper helper) {
-        var fixture = chair(helper, false); var level = helper.getLevel(); var actor = fixture.authority().body().actorId();
+    private static ContactSubject contact(GameTestHelper helper) { return contact(helper, chair(helper, false)); }
+    private static ContactSubject contact(GameTestHelper helper, Chair fixture) {
+        var level = helper.getLevel(); var actor = fixture.authority().body().actorId();
         var controller = new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, fixture.place().home());
         var owner = new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
         var request = new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
@@ -284,6 +298,16 @@ public final class FrontierV3SeatContactGameTests {
     }
 
     private record Chair(net.minecraft.world.entity.npc.Villager actor, SeatPlace place, BlockPos chair, WorldId world, ActorActuationId authority) {}
+    /** The chair scene with a bed in its place: head at the chair, foot south of it. */
+    private static Chair bed(GameTestHelper helper) {
+        var scene = chair(helper, false); var level = helper.getLevel(); var head = scene.chair(); var seat = scene.place();
+        var bed = Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.NORTH);
+        level.setBlock(head, Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(head.south(), bed.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.FOOT), 2 | 16);
+        level.setBlock(head, bed.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD), 2 | 16);
+        return new Chair(scene.actor(), new SeatPlace(seat.id(), seat.home(), io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat.Kind.BED, "minecraft:red_bed", seat.chair(),
+                Optional.empty(), seat.approach(), seat.egress(), FacilityFacing.NORTH), head, scene.world(), scene.authority());
+    }
     private static Chair chair(GameTestHelper helper, boolean mounted) {
         var level = helper.getLevel();
         var chair = helper.absolutePos(new BlockPos(6, 31, 6));

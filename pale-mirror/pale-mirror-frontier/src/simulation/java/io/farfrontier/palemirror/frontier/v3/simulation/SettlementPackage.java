@@ -123,6 +123,14 @@ final class SettlementPackage {
         var sealed = open(root); var prior = sealed.world.ruleset();
         if (prior.id().equals(profile)) return sealed;
         var rules = FrontierRulesets.installed(profile);
+        // A place prepared under the previous rules differs from the next ones only by its people's rest.
+        if (!FrontierRulesets.withRest(prior, profile).contentSha256().equals(rules.contentSha256())) requireDerived(sealed, prior, rules, profile);
+        var world = sealed.world;
+        return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
+                world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));
+    }
+
+    private static void requireDerived(SettlementFoundation sealed, FrontierRuleset prior, FrontierRuleset rules, String profile) {
         var tools = GrayboxToolProduction.pickaxeDigging(prior, profile);
         var supplied = FoundingSupplies.forParty(tools, profile, sealed.home, sealed.people.size());
         var charred = FrontierRulesets.withCharcoal(supplied, profile);
@@ -142,9 +150,6 @@ final class SettlementPackage {
                 FrontierRulesets.withRest(FrontierRulesets.withCommonWork(worked, profile), profile).contentSha256())
                 .contains(rules.contentSha256()))
             throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves, collection lots, foliage clearing, crew sizes, mining lots and work choice of this foundation");
-        var world = sealed.world;
-        return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
-                world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));
     }
 
     static SettlementFoundation open(Path root) throws IOException {
