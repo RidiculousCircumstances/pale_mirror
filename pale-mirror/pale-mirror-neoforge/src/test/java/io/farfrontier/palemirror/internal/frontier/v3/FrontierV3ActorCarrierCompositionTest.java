@@ -94,7 +94,9 @@ class FrontierV3ActorCarrierCompositionTest {
                 "a higher independent floor cannot move reconstruction out of its actual layer");
         assertTrue(FrontierV3ActorBodyController.reconstructionContact(new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(0, 64, 0), geometry).isEmpty(),
                 "a standing pose needs no alternate contact");
-        assertTrue(FrontierV3ActorBodyController.reconstructionContact(new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(0, 67, 0), geometry).isEmpty(),
+        assertEquals(java.util.Optional.of(ground), FrontierV3ActorBodyController.reconstructionContact(
+                new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(0, 67, 0), geometry), "gravity may complete a harmless native fall");
+        assertTrue(FrontierV3ActorBodyController.reconstructionContact(new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(0, 68, 0), geometry).isEmpty(),
                 "a larger unknown fall cannot turn into relocation permission");
         assertTrue(FrontierV3ActorBodyController.reconstructionContact(new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(1, 65, 0), geometry).isEmpty(),
                 "the contact must retain the exact column, even from a malformed provider");
