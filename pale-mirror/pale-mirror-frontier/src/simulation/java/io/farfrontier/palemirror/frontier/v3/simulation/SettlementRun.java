@@ -241,8 +241,10 @@ final class SettlementRun {
                         return;
                     }
                     var execution = ProductionAdoption.project(input, couriers, current, opening.logistics.deliveries(), market, demand);
+                    var funding = new ArrayList<String>();
                     var choice = SettlementProductionPlanning.choose(current.rules(), current.economy(), current.stock(), current.stores(),
-                            current.equipment(), current.living(), current.activities(), current.stations(), opening.logistics.deliveries(), execution, at);
+                            current.equipment(), current.living(), current.activities(), current.stations(), opening.logistics.deliveries(), execution, at,
+                            decision -> funding.add(decision.station() + " " + decision.recipe() + " " + decision.reason() + " " + new TreeMap<>(decision.facts())));
                     days.admitted(choice, demand, at);
                     var receipt = owners.publishDecision(choice, current.stock().revision(), at);
                     owners.publish(receipt);
@@ -296,6 +298,11 @@ final class SettlementRun {
                             "deficits", demand.toolDeficits().stream().map(gap -> gap.demand().pool() + " units=" + gap.missingUnits()
                                     + " wear=" + gap.missingWear()).sorted().toList(),
                             "workplaces", demand.workplaces().stream().filter(place -> place.maintenanceTarget().isPresent()).map(Object::toString).sorted().toList()));
+                    facts.put("funding", funding);
+                    facts.put("chain", demand.chain().stream().map(process -> process.process() + " x" + process.batches() + " in=" + new TreeMap<>(process.inputs())
+                            + " fuel=" + new TreeMap<>(process.fuels())).toList());
+                    facts.put("places", demand.workplaces().stream().map(place -> place.station().value() + " " + place.recipe() + " x" + place.batches()
+                            + " fuel=" + new TreeMap<>(place.fuels())).sorted().toList());
                     facts.put("sources", choice.sourceRequests().size());
                     facts.put("capturedAt", input.tick());
                     facts.put("horizon", input.resultHorizon(demand));
