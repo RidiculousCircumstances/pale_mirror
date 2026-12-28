@@ -15,14 +15,18 @@ final class BatchQuantityProbes {
         points.add(maximum);
         if (maximum > 1) points.add(maximum - 1);
         // Refine the largest unsampled interval, without assuming monotone feasibility.
+        var sorted = new ArrayList<>(points);
+        Collections.sort(sorted);
         while (points.size() < MAX_PROBES) {
             long from = 0, left = 0, right = 0;
-            for (long to : new TreeSet<>(points)) {
+            for (long to : sorted) {
                 if (to - from > right - left) { left = from; right = to; }
                 from = to;
             }
             if (right - left <= 1) break;
-            points.add(left + (right - left) / 2);
+            long middle = left + (right - left) / 2;
+            points.add(middle);
+            sorted.add(sorted.indexOf(right), middle);
         }
         return List.copyOf(points);
     }
