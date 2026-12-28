@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model.agriculture;
 /** Economic adjustment cadence and graybox development limits, not crop physics. */
 public record CultivationRules(int stableDemandDays, int areaDeadbandPermille, int maximumNewCells,
                               int searchRadius, int maximumFields, int maximumCells, boolean keepsFieldSown, boolean openSky) {
+    /** A town of thirty keeps some eight hundred cells sown. */
+    public static final int CELLS_PER_RESIDENT = 27;
     public CultivationRules(int stableDemandDays, int areaDeadbandPermille, int maximumNewCells,
             int searchRadius, int maximumFields, int maximumCells) {
         this(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, false, false);
@@ -20,7 +22,7 @@ public record CultivationRules(int stableDemandDays, int areaDeadbandPermille, i
     public CultivationRules keepingFieldSown() {
         return new CultivationRules(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, true, openSky);
     }
-    /** No field under a tree's crown. */
+    /** No field under a tree's crown; trees on the land by the farm are felled first and not set again. */
     public CultivationRules underOpenSky() {
         return new CultivationRules(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, keepsFieldSown, true);
     }

@@ -68,14 +68,14 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     private ResourceStockState stock;
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
     private final FrontierRuleset rules;
-    private final GroveGround ground;
+    private final HusbandryGround ground;
     private ForestryOwnerState.Pending delivering;
     private record SourceColumn(TreeReference tree, ForestRegion column) { }
     private final Map<SourceColumn, Set<ActorRef<Receipt>>> sourceLoads = new HashMap<>();
-    public static Behavior<Command> create(UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, GroveGround ground, Peers peers, ActorRef<Projection> publications) {
+    public static Behavior<Command> create(UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, HusbandryGround ground, Peers peers, ActorRef<Projection> publications) {
         return Behaviors.setup(context -> new PersistentForestry(context, incarnation, initial, land, rules, ground, peers, publications));
     }
-    private PersistentForestry(ActorContext<Command> context, UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, GroveGround ground, Peers peers, ActorRef<Projection> publications) {
+    private PersistentForestry(ActorContext<Command> context, UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, HusbandryGround ground, Peers peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.FORESTRY), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.land = Objects.requireNonNull(land); this.publications = publications; this.rules = rules; this.ground = Objects.requireNonNull(ground);

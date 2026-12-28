@@ -28,6 +28,12 @@ public final class TimberRanking {
     public static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
             ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, Set<String> availableItems) {
+        return rankTrees(rules, sources, tool, hot, start, home, stock, stores, availableItems, HusbandryGround.none());
+    }
+    /** The wood is needed anyway, so it is taken first where the trees also stand in the way of the fields. */
+    public static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
+            ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
+            List<ContainerRecord> stores, Set<String> availableItems, HusbandryGround ground) {
         var receivers = new HashMap<String, List<BlockPosition>>();
         record Trip(ForestryOwnerState.Source source, long ticksPerLog) { }
         var trips = new ArrayList<Trip>(sources.size());
@@ -47,7 +53,7 @@ public final class TimberRanking {
                     rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits());
             trips.add(new Trip(source, perLog));
         }
-        return trips.stream().sorted(Comparator.comparingLong(Trip::ticksPerLog)
+        return trips.stream().sorted(Comparator.comparing((Trip trip) -> !ground.shadesField(trip.source().tree().declaration().origin())).thenComparingLong(Trip::ticksPerLog)
                 .thenComparing(trip -> trip.source().tree().declaration().id())).map(Trip::source).toList();
     }
 }

@@ -226,10 +226,10 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
     public record ChildApplied(ForestryJob expected, long tick, Optional<Long> ripeAt) implements Change {
         public ChildApplied(ForestryJob expected, long tick) { this(expected, tick, Optional.empty()); }
         /** The last log of a tree also sets its saplings, whose labour the visit already contained. A crown that
-         * dropped too few for this trunk leaves the place empty, and nothing is set between the houses. */
-        public static ChildApplied settle(ForestryRules rules, GroveGround ground, ForestryOwnerState state, ForestryJob job, long tick) {
+         * dropped too few for this trunk leaves the place empty, and nothing is set between the houses or over the fields. */
+        public static ChildApplied settle(ForestryRules rules, HusbandryGround ground, ForestryOwnerState state, ForestryJob job, long tick) {
             var tree = state.sources().get(job.work().orElseThrow().felling().tree().id()).tree().declaration();
-            return new ChildApplied(job, tick, rules.replanting().filter(value -> !ground.town(tree.origin()) && value.saplings(tree) >= tree.roots().size())
+            return new ChildApplied(job, tick, rules.replanting().filter(value -> !ground.unplanted(tree.origin()) && value.saplings(tree) >= tree.roots().size())
                     .map(value -> Math.addExact(tick, value.growthTicks())));
         }
         public ChildApplied { Objects.requireNonNull(expected); Objects.requireNonNull(ripeAt); if (tick < 0 || ripeAt.filter(due -> due <= tick).isPresent()) throw new IllegalArgumentException("negative tree consequence tick"); }

@@ -33,8 +33,10 @@ public final class TimberDiscovery {
                 var species = rules.forestry().harvests().stream()
                         .filter(harvest -> input.rawRequirements().getOrDefault(harvest.outputItem(), 0L) > 0)
                         .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
+                var ground = HusbandryGround.of(input.geometry().bootstrap());
                 candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().filter(value -> demand.accepts(value.species())).sorted(Comparator
                         .comparing((GrayboxForestPlan.Header value) -> !species.contains(value.species()))
+                        .thenComparing(value -> !ground.shadesField(value.origin()))
                         .thenComparingDouble(value -> travelPerLog(origin, value.origin(), value.logs()))
                         .thenComparing(value -> value.tree().id())).toList();
                 return Optional.empty();

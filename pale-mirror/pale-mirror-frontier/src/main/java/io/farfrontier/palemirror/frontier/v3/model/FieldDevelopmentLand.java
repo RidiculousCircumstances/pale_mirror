@@ -44,10 +44,14 @@ public final class FieldDevelopmentLand {
         static Input snapshot(FrontierWorldState state) { return new Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state)); }
         FrontierBootstrap bootstrap() { return geometry.bootstrap(); }
         boolean clearsCover() { return bootstrap().ruleset().labour().commonWork().isPresent(); }
-        /** Whether these rules let a crop stand here; earlier rules never looked above it. */
+        /** Whether these rules let a crop stand here; earlier rules never looked above it. On field land the crown of a
+         * felled tree withers and no other tree is set there, so leaves without a trunk near them shade nothing. */
         boolean lit(KnownBlockGeometry<NavigationBlockState> knowledge, BlockPosition crop) {
-            return bootstrap().ruleset().fields().cultivation().filter(CultivationRules::openSky).isEmpty()
-                    || OpenSky.above(crop, at -> knowledge.at(at).map(sample -> sample.block().kind()));
+            if (bootstrap().ruleset().fields().cultivation().filter(CultivationRules::openSky).isEmpty()) return true;
+            boolean cleared = io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround.of(bootstrap()).field(crop.x(), crop.z());
+            return OpenSky.above(crop, at -> knowledge.at(at).map(KnownBlockGeometry.Sample::block)
+                    .filter(block -> !cleared || !ApproachClearing.naturalLeaves(block) || OpenSky.trunkNear(at, near -> knowledge.at(near).map(sample -> sample.block().kind())))
+                    .map(NavigationBlockState::kind));
         }
         ResourceSite resourceSite(SubjectId id) { return resourceSites.descriptor(bootstrap(), id); }
         int yield(ResourceSiteKind crop, BlockPosition position) { return FieldAgronomy.yield(bootstrap(), crop, position, surveys); }
@@ -365,7 +369,7 @@ public final class FieldDevelopmentLand {
         /** Farm parcels: a yard is walked and loaded in, whether or not anything is built on it. Never ploughed. */
         private final List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> yards;
         /** Plots kept for trees, which lie away from the farm. */
-        private final io.farfrontier.palemirror.frontier.v3.model.forestry.GroveGround grove;
+        private final io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround grove;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
@@ -383,7 +387,7 @@ public final class FieldDevelopmentLand {
             yards = towns.isEmpty() ? List.of() : state.bootstrap().settlements().stream().flatMap(town -> town.structures().stream())
                     .filter(building -> building.kind() == StructureKind.FARM).map(farm -> io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory
                             .around(List.of(farm.placement().volume(farm.definition().parcel())), 1)).toList();
-            grove = io.farfrontier.palemirror.frontier.v3.model.forestry.GroveGround.of(state.bootstrap());
+            grove = io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround.of(state.bootstrap());
             worked = plots.isEmpty() ? List.of() : state.resourceSites().siteIdsIn(home).stream().sorted()
                     .flatMap(id -> state.resourceSites().cycle(id).layout().cells().stream()).map(ResourceFieldLayout.Cell::workstation).toList();
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();

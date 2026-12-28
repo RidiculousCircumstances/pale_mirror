@@ -103,7 +103,7 @@ class NaturalFirstFieldTest {
     private static FrontierWorldState world(SurfaceClimate climate,boolean foliage) {
         return world(climate,foliage,FrontierRulesets.installed("frontier-v3-natural-world-r39"));
     }
-    private static FrontierWorldState world(SurfaceClimate climate,boolean foliage,FrontierRuleset rules) {
+    static FrontierWorldState world(SurfaceClimate climate,boolean foliage,FrontierRuleset rules) {
         var world=new WorldId("frontier:first-field");
         var areas=NaturalPreparationAreas.compile(rules.worldLayout().bounds(),rules.worldLayout().settlements(),
                 rules.genesis().hiveAnchors(),rules.genesis().natural().orElseThrow());

@@ -235,7 +235,8 @@ public final class TimberWorkSelection {
             if (rankedTrees == null || !pickup.equals(rankedFrom)) {
                 var selected = trees.stream().filter(candidate -> selectedSources.maximumLogs(worker.authority().profile().orElseThrow(), item.item(), rules, candidate.tree()) > 0).toList();
                 rankedTrees = TimberRanking.rankTrees(rules, selected, item.item(), worker.hot(), pickup, home,
-                        input.stock(), input.stores(), selectedSources.availableItems());
+                        input.stock(), input.stores(), selectedSources.availableItems(),
+                        io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround.of(geometry.bootstrap()));
                 rankedFrom = pickup;
                 treeIndex = 0;
             }

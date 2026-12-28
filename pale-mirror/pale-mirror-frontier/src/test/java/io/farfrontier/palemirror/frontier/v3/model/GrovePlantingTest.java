@@ -15,7 +15,7 @@ class GrovePlantingTest {
     private static final BlockExtraction.Block LOG = new BlockExtraction.Block("minecraft:oak_log", Map.of("axis", "y"));
 
     @Test void aGroveStandsOutsideEveryTownAndFieldsLeaveItAlone() {
-        var state = NaturalFirstFieldTest.orderedTowns(); var world = state.bootstrap(); var ground = GroveGround.of(world);
+        var state = NaturalFirstFieldTest.orderedTowns(); var world = state.bootstrap(); var ground = HusbandryGround.of(world);
         var towns = world.settlements().stream().map(home -> SettlementTerritory.of(home, 8)).toList();
         for (var home : world.settlements()) {
             var plots = ground.plots(home.id()); assertEquals(12, plots.size());
@@ -41,7 +41,7 @@ class GrovePlantingTest {
     @Test void saplingsBroughtHomeFillThePlotsPlaceByPlace() {
         var world = NaturalFirstFieldTest.orderedTowns().bootstrap(); var home = world.settlements().getFirst().id();
         var rules = world.ruleset().forestry(); var replanting = rules.replanting().orElseThrow();
-        var plots = GroveGround.of(world).plots(home); var first = plots.getFirst();
+        var plots = HusbandryGround.of(world).plots(home); var first = plots.getFirst();
         var area = new SiteUseState.Area(new SubjectId("area:wood"), SiteUseState.Kind.FORESTRY, new BlockVolume(first.station().support().offset(-1_000, -100, -1_000), first.station().support().offset(1_000, 200, 1_000)), Set.of(home));
         var rights = new SiteUseState(0, Map.of(area.id(), area), Map.of()); var operation = new SiteUseState.Operation(area.kind(), area.id());
         var grant = new SiteUseState.Grant(area.id(), area.kind(), home, 1);
@@ -82,10 +82,10 @@ class GrovePlantingTest {
         for (var id : planting.trees()) assertTrue(state.sources().get(id).tree().declaration().logs().size() >= 4);
     }
     @Test void aStumpBetweenTheHousesIsNotReplanted() {
-        var world = NaturalFirstFieldTest.orderedTowns().bootstrap(); var ground = GroveGround.of(world);
+        var world = NaturalFirstFieldTest.orderedTowns().bootstrap(); var ground = HusbandryGround.of(world);
         var town = SettlementTerritory.of(world.settlements().getFirst(), 8);
         assertTrue(ground.town(new BlockPosition(town.minX(), 64, town.minZ()))); assertFalse(ground.town(new BlockPosition(town.minX() - 1, 64, town.minZ())));
-        assertFalse(GroveGround.none().town(world.settlements().getFirst().anchor()));
+        assertFalse(HusbandryGround.none().town(world.settlements().getFirst().anchor()));
     }
     private static ForestryOwnerState through(ForestryOwnerState state, ForestryOwnerState.Change change) {
         var next = ForestryOwnerCodec.event(ForestryOwnerCodec.event(change)).apply(state);

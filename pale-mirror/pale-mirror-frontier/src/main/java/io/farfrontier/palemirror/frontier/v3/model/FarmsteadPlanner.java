@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.agriculture.ArableGround;
 import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingVolume;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.*;
@@ -15,14 +16,15 @@ final class FarmsteadPlanner {
         Rules { Objects.requireNonNull(work); Objects.requireNonNull(rainfed);
             if (residents < 1) throw new IllegalArgumentException("a farmstead serves an inhabited town"); }
         /** A town of thirty keeps some eight hundred cells sown, and each is visited every other day. */
-        private int cells() { return residents * 27; }
+        private int cells() { return residents * io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationRules.CELLS_PER_RESIDENT; }
         private long fieldTrips() { return Math.max(1, cells() / (2L * work.fieldShare())); }
         /** Two farmers in every nine residents come and go, eat in town, and a few loads leave daily. */
         private long townTrips() { return Math.max(1, residents * 2L / 3); }
     }
-    private record Tile(int x, int z, int cells, long uneven) { }
+    /** Wooded cells wait for the axe, so they count as farther land. */
+    private record Tile(int x, int z, int open, int wooded, long uneven) { }
     private record Place(TerrainColumn column, long cost) { }
-    private static final int STEP = 8, YARD = 16, UNKNOWN_LAND = 512;
+    private static final int STEP = 8, YARD = 16, UNKNOWN_LAND = 512, CLEARING_WALK = 48;
 
     private final SettlementLayoutTerrain terrain;
     private final Collection<BuildingVolume> plots;
@@ -44,12 +46,18 @@ final class FarmsteadPlanner {
     /** Best places first. Whether a building fits there is asked by the layout, only until one does. */
     List<TerrainColumn> places() {
         int reach = rules.work().farmReach(), side = rules.work().plots().side(), pitch = side + rules.work().plots().passage();
-        var grounds = new HashMap<TerrainColumn, List<Integer>>();
+        var grounds = new HashMap<TerrainColumn, List<Integer>>(); var wooded = new HashMap<TerrainColumn, Integer>();
         for (int x = centre.x() - reach; x <= centre.x() + reach; x++) for (int z = centre.z() - reach; z <= centre.z() + reach; z++)
-            if (!town.contains(x, z) && !rules.work().plots().passage(x, z) && terrain.arable(x, z, rules.rainfed(), rules.openSky()))
-                grounds.computeIfAbsent(new TerrainColumn(Math.floorDiv(x, pitch), Math.floorDiv(z, pitch)), key -> new ArrayList<>()).add(terrain.supportYAt(x, z));
+            if (!town.contains(x, z) && !rules.work().plots().passage(x, z)) {
+                var land = rules.openSky() ? terrain.land(x, z, rules.rainfed()) : terrain.arable(x, z, rules.rainfed()) ? ArableGround.OPEN : ArableGround.NONE;
+                if (land == ArableGround.NONE) continue;
+                var tile = new TerrainColumn(Math.floorDiv(x, pitch), Math.floorDiv(z, pitch));
+                grounds.computeIfAbsent(tile, key -> new ArrayList<>()).add(terrain.supportYAt(x, z));
+                if (land == ArableGround.WOODED) wooded.merge(tile, 1, Integer::sum);
+            }
         var tiles = grounds.entrySet().stream().filter(entry -> 1000L * entry.getValue().size() >= (long) rules.work().plots().usablePermille() * side * side)
-                .map(entry -> new Tile(entry.getKey().x() * pitch + side / 2, entry.getKey().z() * pitch + side / 2, entry.getValue().size(),
+                .map(entry -> new Tile(entry.getKey().x() * pitch + side / 2, entry.getKey().z() * pitch + side / 2,
+                        entry.getValue().size() - wooded.getOrDefault(entry.getKey(), 0), wooded.getOrDefault(entry.getKey(), 0),
                         rules.work().plots().unevenWalk(entry.getValue().stream().mapToInt(Integer::intValue).toArray())))
                 .sorted(Comparator.comparingInt(Tile::x).thenComparingInt(Tile::z)).toList();
         var result = new ArrayList<Place>();
@@ -61,7 +69,10 @@ final class FarmsteadPlanner {
     private long cost(List<Tile> tiles, int x, int z) {
         // Distance and size of a tile share one sortable number. Uneven land counts as farther land.
         var near = tiles.stream().filter(tile -> Math.max(Math.abs(tile.x() - x), Math.abs(tile.z() - z)) > YARD)
-                .mapToLong(tile -> (Math.abs((long) tile.x() - x) + Math.abs((long) tile.z() - z) + tile.uneven()) << 16 | tile.cells()).sorted().toArray();
+                .flatMapToLong(tile -> {
+                    long far = Math.abs((long) tile.x() - x) + Math.abs((long) tile.z() - z) + tile.uneven(); long open = far << 16 | tile.open();
+                    return tile.wooded() == 0 ? java.util.stream.LongStream.of(open) : java.util.stream.LongStream.of(open, far + CLEARING_WALK << 16 | tile.wooded());
+                }).sorted().toArray();
         long left = rules.cells(), walk = 0;
         for (long tile : near) {
             if (left == 0) break;

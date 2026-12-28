@@ -41,7 +41,7 @@ public final class GrovePlanting {
     public static Optional<ForestryOwnerState.Pending> opening(FrontierBootstrap bootstrap, ForestryOwnerState state, SiteUseState rights) {
         var rules = bootstrap.ruleset().forestry().replanting().orElse(null);
         if (rules == null || rules.grove().isEmpty() || state.pending().isPresent()) return Optional.empty();
-        var home = state.owner().subject(); var plots = GroveGround.of(bootstrap).plots(home);
+        var home = state.owner().subject(); var plots = HusbandryGround.of(bootstrap).plots(home);
         BlockPosition place = null; SiteUseState.Area area = null;
         for (var plot : plots) for (var candidate : plot.places()) if (place == null && !state.sources().containsKey(id(state, candidate))) {
             area = rights.candidate(home, SiteUseState.Kind.FORESTRY, candidate).orElse(null);
@@ -71,7 +71,7 @@ public final class GrovePlanting {
         if (rules == null || rules.grove().isEmpty()) return Optional.empty();
         var busy = new HashSet<TreeId>();
         state.jobs().values().forEach(job -> { job.work().ifPresent(work -> busy.add(work.felling().tree().id())); job.planting().ifPresent(planting -> busy.addAll(planting.trees())); });
-        var plots = GroveGround.of(bootstrap).plots(state.owner().subject()).stream()
+        var plots = HusbandryGround.of(bootstrap).plots(state.owner().subject()).stream()
                 .sorted(Comparator.comparingLong(plot -> plot.station().support().manhattanDistance(from.support()))).toList();
         Map<String, Integer> stock = null;
         for (var plot : plots) {

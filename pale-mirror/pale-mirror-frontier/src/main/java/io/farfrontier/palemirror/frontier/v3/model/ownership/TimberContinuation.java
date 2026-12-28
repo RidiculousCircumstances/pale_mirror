@@ -42,6 +42,7 @@ public final class TimberContinuation {
     private final ResidentAuthorityState.Grant grant;
     private final ExactEquipmentState tool;
     private final FrontierRuleset rules;
+    private final io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround ground;
     private final Set<TreeContact> rejected;
     private final Set<TreeId> exhausted;
     private final ResourceStockState stock;
@@ -82,6 +83,7 @@ public final class TimberContinuation {
         this.hot = hot;
         this.tick = tick;
         rules = geometry.bootstrap().ruleset();
+        ground = io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround.of(geometry.bootstrap());
         this.origin = origin;
         this.pickup = pickup;
         this.load = load;
@@ -105,7 +107,7 @@ public final class TimberContinuation {
                         && origin.support().manhattanDistance(value.tree().declaration().origin()) <= reach
                         && selectedSources.maximumLogs(authority.profile().orElseThrow(), tool.item(), rules, value.tree()) > 0).toList();
         return TimberRanking.rankTrees(rules, candidates, tool.item(), hot, origin, state.owner().subject(),
-                stock, stores, selectedSources.availableItems());
+                stock, stores, selectedSources.availableItems(), ground);
     }
     private long storeDistance(String item) {
         return TimberRanking.receivers(stores, state.owner().subject(), stock, item).stream()
