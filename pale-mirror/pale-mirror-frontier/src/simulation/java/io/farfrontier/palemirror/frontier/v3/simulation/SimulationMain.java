@@ -39,6 +39,7 @@ public final class SimulationMain {
             return 3;
         } catch (IOException | IllegalArgumentException | ArithmeticException | com.google.gson.JsonParseException invalid) {
             error.println("INCOMPATIBLE " + invalid.getMessage());
+            invalid.printStackTrace(error);
             return 2;
         } catch (Exception failure) {
             error.println("INVARIANT " + failure);

@@ -291,7 +291,8 @@ final class SettlementCourier extends SettlementWork {
                 + allocations.available(portion.itemKind(), Optional.of(new EconomicResourceUse(step.id(), value.producer(), value.destination(), value.item()))))).orElse("-");
         return mandate + " wanted=" + portion.quantity() + " allowed=" + allocations.pickupLimit(portion.sourceCustody(), portion.itemKind(), use)
                 + " free=" + allocations.available(portion.itemKind(), Optional.empty())
-                + " atSource=" + owners.stock().resources().unclaimedQuantity(portion.sourceAccountId(), opening.state.home, portion.itemKind()) + " current=" + current
+                + " atSource=" + (owners.stock().resources().accounts().containsKey(portion.sourceAccountId())
+                    ? owners.stock().resources().unclaimedQuantity(portion.sourceAccountId(), opening.state.home, portion.itemKind()) : 0) + " current=" + current
                 + " refusedByReceiver=" + receiving.unavailable() + " lotsThere=" + FungibleResourceCustodySupport.canUseUnclaimed(owners.stock().resources(),
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))
                 + (material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint port ? " room=" + capacity(port.containerId(), image(port.containerId()))
