@@ -130,6 +130,12 @@ final class FrontierV3RouteNavigation {
 
     private static FrontierV3MinecraftGoalNavigation.Result pursueSelected(ServerLevel level, Mob actor,
             FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission) {
+        return pursueSelected(level, actor, goal, permission, false);
+    }
+    /** @param refined the last leg ended in this same call. Its successor comes from a route search at the actual body:
+     * a hint or a prepared departure may end where the body already stands, and would then be finished forever. */
+    private static FrontierV3MinecraftGoalNavigation.Result pursueSelected(ServerLevel level, Mob actor,
+            FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission, boolean refined) {
         Objects.requireNonNull(permission, "route provider permission");
         var handoff=WATER_HANDOFFS.get(actor);
         if(handoff!=null&&goal.order().filter(order->ActorMovement.sameGoalIdentity(order,handoff.order())).isEmpty())WATER_HANDOFFS.remove(actor);
@@ -154,7 +160,7 @@ final class FrontierV3RouteNavigation {
             return retry.result();
         RETRIES.remove(actor);
         if (leg == null) {
-            var route = goal.routeHint();
+            var route = refined ? List.<SurfaceAnchor>of() : goal.routeHint();
             // Probe only a short goal cheaply first. A destination inside the
             // native search radius can still require a long multi-floor detour;
             // use the known graph to select local legs before exploring it.
@@ -171,7 +177,7 @@ final class FrontierV3RouteNavigation {
                         || permission.routeKnowledge(goal).isEmpty()) { releaseRouteWait(actor); return direct; }
             }
             if (route.isEmpty()) {
-                var planned = plan(level, actor, goal, permission, true);
+                var planned = plan(level, actor, goal, permission, !refined);
                 if (planned.result().isPresent()) return planned.result().orElseThrow();
                 route = planned.route();
             }
@@ -190,7 +196,8 @@ final class FrontierV3RouteNavigation {
             if (continued.isEmpty()) {
                 LEGS.remove(actor);
                 FrontierV3ShortcutNavigation.stop(actor);
-                return pursueSelected(level, actor, goal, permission); // Original semantic goal remains unacknowledged.
+                // Original semantic goal remains unacknowledged.
+                return refined ? waiting("transit-leg-passed-at-departure;semantic-goal-retained") : pursueSelected(level, actor, goal, permission, true);
             }
             leg = continued.orElseThrow(); LEGS.put(actor, leg);
         }
@@ -234,7 +241,7 @@ final class FrontierV3RouteNavigation {
             // Refine the next prefix from the actual body, retaining the same order.
             LEGS.remove(actor);
             FrontierV3ShortcutNavigation.stop(actor);
-            return pursueSelected(level, actor, goal, permission);
+            return refined ? waiting("local-leg-ends-at-departure;semantic-goal-retained") : pursueSelected(level, actor, goal, permission, true);
         }
         leg = leg(goal, leg.route(), next); LEGS.put(actor, leg);
         return pursueLeg(level, actor, leg, permission);
