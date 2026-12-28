@@ -224,6 +224,10 @@ class ProductionStationOwnerTest {
                 .orElseThrow().person().production().orElseThrow();
         assertEquals(completed.admission(), bound.admission());
         assertTrue(bound.processing().isPresent(), "actual station acknowledgement resumes the same worker");
+        var tired = productionStep(f, attended, staged, admittedStock, f.attendance().body(), true, tick + 7)
+                .orElseThrow().person().production().orElseThrow();
+        assertEquals(bound.operation(), tired.operation(), "whoever stands at a loaded oven lights it before a meal or bed");
+        assertEquals(SettlementActivityState.Stage.ACTIVE, tired.stage());
         assertEquals(next.output(), bound.operation().outputId());
         assertEquals(admittedStock.resources().totalQuantity(HOME, FoodCatalog.BREAD), stock.resources().totalQuantity(HOME, FoodCatalog.BREAD),
                 "attendance handoff cannot fabricate the next loaf");

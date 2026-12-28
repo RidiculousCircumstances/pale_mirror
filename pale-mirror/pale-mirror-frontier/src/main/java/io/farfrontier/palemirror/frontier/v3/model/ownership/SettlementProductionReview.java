@@ -250,21 +250,22 @@ public final class SettlementProductionReview {
             if (!input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
                     || !attendanceReady(plan, input, station, job.awaitingSupply().orElseThrow()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
-            if (plan.needReady() && arrived(input, job.station().workerStation()))
-                return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
+            // Whoever came to a loaded station sets it going first; a meal or a bed takes them away only from an idle wait.
+            var leaves = plan.needReady() && arrived(input, job.station().workerStation())
+                    ? changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock()) : Optional.<SettlementActivityState.Changed>empty();
             // Resource admission and station acknowledgement are independent
             // publications. Keep this exact backed appointment, but never bind
             // its material lots before the station has actually staged it.
-            if (!station.supply().equals(job.awaitingSupply())) return Optional.empty();
+            if (!station.supply().equals(job.awaitingSupply())) return leaves;
             int speed = StationSupplyPlanning.attendanceSpeed(plan.rules(), job.recipeId(), input.authority().profile().orElseThrow());
             if (!arrived(input, job.station().workerStation()) || station.pending().isPresent()
                     || station.machine().operation().filter(operation -> !operation.transformed()).isPresent()
-                    || job.awaitingSupply().orElseThrow().maintenance().isPresent()) return Optional.empty();
+                    || job.awaitingSupply().orElseThrow().maintenance().isPresent()) return leaves;
             var batch = StationSupplyPlanning.suppliedBatch(plan.rules().workCatalog(), plan.rules().production(), station, stock, speed,
                     input.tick(), plan.couriers());
             if (!stock.allocations().retains(station.owner(), job.outputId()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
-            if (batch.isEmpty()) return Optional.empty();
+            if (batch.isEmpty()) return leaves;
             return changed(state, actor, person.withProduction(Optional.of(job.supplied(StationSupplyPlanning.bind(plan.rules().production(), station, stock,
                     job.admission().successor().activityOwnerId(), batch.orElseThrow()), input.tick()))), state.stock());
         }
