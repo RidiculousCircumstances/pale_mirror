@@ -1712,7 +1712,7 @@ public final class SettlementManufacturing {
         private Map<String, Long> consumableTargets(long bread) {
             // Use seen at the stations sets every other input; a need known in advance below replaces it.
             var targets = new HashMap<String, Long>(stock.allocations().productionUse().reserves(rules()));
-            rules().goodsTrade().supplyPlanning().fuelPerResident().forEach((fuel, count) -> targets.put(fuel, Math.multiplyExact((long) count, living.size())));
+            targets.putAll(io.farfrontier.palemirror.frontier.v3.model.land.SiteOutlook.fuelReserve(bootstrap, home, living.size()));
             targets.put(FoodCatalog.BREAD, bread);
             targets.put(rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock));
             targets.put(GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());

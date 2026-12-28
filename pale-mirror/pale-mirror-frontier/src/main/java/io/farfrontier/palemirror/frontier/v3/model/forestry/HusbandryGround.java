@@ -25,8 +25,7 @@ public final class HusbandryGround {
             "minecraft:podzol", "minecraft:mycelium", "minecraft:moss_block");
     private static final Set<String> AIR = Set.of("minecraft:air", "minecraft:cave_air");
     private static final HusbandryGround NONE = new HusbandryGround();
-    private record View(java.lang.ref.WeakReference<FrontierBootstrap> world, HusbandryGround ground) { }
-    private static volatile List<View> views = List.of();
+    private static final WorldViews<HusbandryGround> VIEWS = new WorldViews<>(HusbandryGround::new);
 
     private final List<SettlementTerritory> towns;
     private final Map<SubjectId, List<Plot>> plots = new HashMap<>();
@@ -40,19 +39,7 @@ public final class HusbandryGround {
 
     public static HusbandryGround of(FrontierBootstrap bootstrap) {
         return bootstrap.ruleset().forestry().replanting().flatMap(ForestryRules.Replanting::grove).isEmpty()
-                || bootstrap.ruleset().labour().commonWork().isEmpty() ? NONE : view(bootstrap);
-    }
-    /** Every planning thread reads the same few worlds, so they share one derived view of each. */
-    private static HusbandryGround view(FrontierBootstrap bootstrap) {
-        for (var view : views) if (view.world().refersTo(bootstrap)) return view.ground();
-        synchronized (HusbandryGround.class) {
-            for (var view : views) if (view.world().refersTo(bootstrap)) return view.ground();
-            var ground = new HusbandryGround(bootstrap); var next = new ArrayList<View>();
-            next.add(new View(new java.lang.ref.WeakReference<>(bootstrap), ground));
-            views.stream().filter(view -> !view.world().refersTo(null)).limit(3).forEach(next::add);
-            views = List.copyOf(next);
-            return ground;
-        }
+                || bootstrap.ruleset().labour().commonWork().isEmpty() ? NONE : VIEWS.of(bootstrap);
     }
     public static HusbandryGround none() { return NONE; }
     public List<Plot> plots(SubjectId home) { return plots.getOrDefault(home, List.of()); }
