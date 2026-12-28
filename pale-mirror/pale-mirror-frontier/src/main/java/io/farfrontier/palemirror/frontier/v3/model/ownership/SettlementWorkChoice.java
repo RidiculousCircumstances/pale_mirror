@@ -15,6 +15,8 @@ final class SettlementWorkChoice {
     private final long tick;
     private final SurfaceAnchor home;
     private final List<WorkOffer> offers = new ArrayList<>();
+    private final Map<ResidentWorkKind, OptionalLong> dates = new EnumMap<>(ResidentWorkKind.class);
+    private Optional<RawSupplyDates> supplies = Optional.empty();
 
     SettlementWorkChoice(FrontierRuleset rules, SurfaceAnchor home, long tick) {
         this.rules = rules;
@@ -27,6 +29,21 @@ final class SettlementWorkChoice {
     OptionalLong now() { return OptionalLong.of(tick); }
     /** Accepted work of the current plan with no closer date. */
     OptionalLong planned() { return OptionalLong.of(Math.addExact(tick, choice.urgentTicks() + 1)); }
+
+    void dateRawWork(RawSupplyDates supplies) { this.supplies = Optional.of(supplies); }
+    /** Accepted work on this raw material, or an earlier day when its stock runs out before that. */
+    OptionalLong planned(Collection<String> items) {
+        long latest = planned().getAsLong();
+        return OptionalLong.of(supplies.map(value -> items.stream().flatMapToLong(item -> value.due(item).stream()).min().orElse(latest))
+                .map(date -> Math.min(date, latest)).orElse(latest));
+    }
+    /** The day for all places of a trade, also for those that it does not describe one by one. */
+    OptionalLong date(ResidentWorkKind kind, Collection<String> items) {
+        dates.put(kind, planned(items));
+        return dates.get(kind);
+    }
+
+    OptionalLong date(ResidentWorkKind kind) { return dates.getOrDefault(kind, planned()); }
 
     void open(String id, ResidentWorkKind kind, HumanCapability capability, SurfaceAnchor place, int portions, int share, OptionalLong neededBy) {
         offers.add(new WorkOffer(new SubjectId("open-work:" + kind.name().toLowerCase(Locale.ROOT) + "-" + offers.size() + "-" + id.replace(':', '-')),
@@ -48,7 +65,7 @@ final class SettlementWorkChoice {
                 else bare++;
                 if (place == null) place = cell.workstation();
             }
-            if (ripe > 0) open(field.id().value(), ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, place, ripe, choice.fieldShare(), planned());
+            if (ripe > 0) open(field.id().value(), ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, place, ripe, choice.fieldShare(), planned(Set.of(field.kind().resourceKind())));
             if (bare > 0) open(field.id().value(), ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, place, bare, choice.fieldShare(), OptionalLong.empty());
         }
     }
@@ -102,7 +119,7 @@ final class SettlementWorkChoice {
             int missing = places.get(demand.kind()) - described;
             if (missing > 0) {
                 var known = offers.stream().filter(offer -> offer.kind() == demand.kind()).map(WorkOffer::place).findFirst().orElse(home);
-                open("more", demand.kind(), demand.capability(), known, missing, 1, planned());
+                open("more", demand.kind(), demand.capability(), known, missing, 1, date(demand.kind()));
             }
         }
         for (var match : WorkBoard.assign(offers, candidates, tick, choice, places)) {

@@ -210,6 +210,12 @@ public final class SettlementStaffingReview {
             var rules = input.geometry().bootstrap().ruleset();
             var town = new SurfaceAnchor(FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), input.economy().owner().subject()).anchor());
             var work = new SettlementWorkChoice(rules, town, input.tick());
+            if (rules.labour().commonWork().orElseThrow().datesRawWork()) input.production().ifPresent(production -> {
+                input.economy().production().ifPresent(plan -> work.dateRawWork(new RawSupplyDates(rules, plan.shortfalls(),
+                        OwnedStockAvailability.stored(production.stock(), production.containers()), input.tick())));
+                input.forestry().ifPresent(forest -> work.date(ResidentWorkKind.FORESTRY, items(TimberProductionRequests.read(production.stock(), forest))));
+                input.extraction().ifPresent(mines -> work.date(ResidentWorkKind.EXTRACTION, items(MiningProductionRequests.read(production.stock(), mines))));
+            });
             input.cultivation().filter(ignored -> agriculturalScope != null).ifPresent(field -> work.fields(field, agriculturalScope));
             input.production().ifPresent(production -> {
                 var attended = production.household().people().values().stream().flatMap(person -> person.production().stream())
@@ -225,9 +231,12 @@ public final class SettlementStaffingReview {
             // Distances to separate trees and faces are measured by the trade itself when the job is admitted.
             input.forestry().ifPresent(forest -> forest.sources().values().stream().filter(source -> source.tree().remaining() > 0)
                     .map(source -> new SurfaceAnchor(source.tree().declaration().origin())).min(near(town)).ifPresent(tree ->
-                            work.open("trees", ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, tree, 1, 1, work.planned())));
+                            work.open("trees", ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, tree, 1, 1, work.date(ResidentWorkKind.FORESTRY))));
             if (!patients.isEmpty()) work.open("patients", ResidentWorkKind.MEDICAL, HumanCapability.MEDICINE, town, 1, 1, work.now());
             return work;
+        }
+        private static Set<String> items(List<SourceProductionRequest> requests) {
+            return requests.stream().map(request -> request.witness().item()).collect(java.util.stream.Collectors.toSet());
         }
         private static Comparator<SurfaceAnchor> near(SurfaceAnchor town) {
             return Comparator.comparingLong(town::manhattanDistance).thenComparing(place -> place.support().toString());
