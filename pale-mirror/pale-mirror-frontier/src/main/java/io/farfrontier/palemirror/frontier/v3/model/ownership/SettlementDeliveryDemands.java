@@ -66,7 +66,8 @@ public final class SettlementDeliveryDemands {
             var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
                     input.bootstrap().ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));
             result.addAll(StationDeliveryNeeds.read(input.bootstrap().ruleset(), station, resources, stores, items,
-                    SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests));
+                    SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests,
+                    StationSupplyPlanning.slowestHearth(input.bootstrap().ruleset(), station, living)));
         }
         var bread = Map.of(FoodCatalog.BREAD, HouseholdFoodDemand.breadConsumption(input.bootstrap().ruleset(), living, tick)
                 .over(input.bootstrap().ruleset().residentLife().dayTicks()));

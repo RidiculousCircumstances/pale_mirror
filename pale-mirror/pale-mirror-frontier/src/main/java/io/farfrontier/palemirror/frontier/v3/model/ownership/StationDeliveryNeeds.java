@@ -30,10 +30,15 @@ public final class StationDeliveryNeeds {
     public static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
             long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous, Collection<LogisticsJob> couriers) {
+        return read(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous, couriers, speed);
+    }
+    static List<CargoDeliveryNeed> read(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
+            List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
+            long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous, Collection<LogisticsJob> couriers, int slowestHearth) {
         var result = new ArrayList<>(readPorts(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous));
         reclaimMaintenanceTarget(state, stock, equipment, exterior, result);
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
-        reclaimReleasedInputs(rules, state, stock, exterior, speed, tick, couriers, result);
+        reclaimReleasedInputs(rules, state, stock, exterior, slowestHearth, tick, couriers, result);
         if (accepted.isEmpty()) {
             return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
                     prioritizeActiveHeat(rules, state, stock, tick, couriers, receivableFuel(rules, state, stock, speed, tick, result)), previous));
@@ -195,19 +200,6 @@ public final class StationDeliveryNeeds {
                         .mapToLong(Integer::longValue).sum()).sum();
     }
 
-    /** A fuel port holds one kind. A remainder too small for any batch here, with nothing in storage to add to it,
-     * would keep every other fuel out for good. */
-    private static boolean strandedFuel(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock, String item,
-            int speed, long tick, Collection<LogisticsJob> couriers) {
-        var port = state.station().custody(ActorContainerItemOrder.StationPort.FUEL);
-        if (couriers.stream().anyMatch(job -> job.pendingDestination(state.owner(), port, item))) return false;
-        var batch = rules.production().recipes().stream().filter(ProductionRecipe::requiresCombustion)
-                .filter(recipe -> rules.production().supports(state.station(), recipe))
-                .mapToLong(recipe -> ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, Math.max(1, speed))).min();
-        long unit = rules.production().fuels().stream().filter(fuel -> fuel.itemKind().equals(item)).mapToLong(ProductionCatalog.Fuel::burnTicks).findFirst().orElse(0);
-        return batch.isPresent() && StationSupplyPlanning.heatAtPort(rules.production(), state, stock, tick)
-                + Math.multiplyExact(stock.allocations().unassigned().getOrDefault(item, 0L), unit) < batch.orElseThrow();
-    }
     private static void reclaimReleasedInputs(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock, SurfaceAnchor exterior,
             int speed, long tick, Collection<LogisticsJob> couriers, List<CargoDeliveryNeed> result) {
         if (stock.allocations().plan().isEmpty() || state.machine().operation().isPresent() || state.pending().isPresent()) return;
@@ -269,7 +261,8 @@ public final class StationDeliveryNeeds {
             wanted.computeIfPresent(portion.itemKind(), (item, count) -> Math.max(0, count - quantity));
         }
         released.getOrDefault(ActorContainerItemOrder.StationPort.FUEL, Map.of()).forEach((item, count) -> {
-            if (strandedFuel(rules, state, stock, item, speed, tick, couriers)) wanted.merge(item, count, Math::max);
+            if (couriers.stream().noneMatch(job -> job.pendingDestination(state.owner(), state.station().custody(ActorContainerItemOrder.StationPort.FUEL), item))
+                    && StationFuelReceiving.stranded(rules, state, stock, item, stock.allocations().unassigned().getOrDefault(item, 0L), speed, tick)) wanted.merge(item, count, Math::max);
         });
         if (wanted.isEmpty()) return;
         for (var section : released.entrySet()) {

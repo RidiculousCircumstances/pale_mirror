@@ -553,6 +553,7 @@ public final class OwnedProductionDemand {
     private final OptionalLong portfolioReceivables;
     private final List<TradeMarketPricing.ProspectiveExport> exports;
     private final Set<String> pendingAssessments = new TreeSet<>();
+    private final Map<String, Integer> stored;
     /** Optional knowledge cannot veto already backed execution. Missing entries
      * mean unconfirmed capability; never publish a timeout as a known zero. */
     private <T> Optional<T> optionalAssessment(String purpose, java.util.function.Supplier<T> calculation) {
@@ -592,7 +593,7 @@ public final class OwnedProductionDemand {
         this.purpose = Objects.requireNonNull(purpose);
         this.portfolioReceivables = portfolioReceivables;
         this.exports = List.copyOf(exports);
-        this.input = input; this.timed = Objects.requireNonNull(timed); physicalProjection = compiled.isPresent(); available = OwnedStockAvailability.stored(input.stock(), input.stores());
+        this.input = input; this.timed = Objects.requireNonNull(timed); physicalProjection = compiled.isPresent(); available = OwnedStockAvailability.stored(input.stock(), input.stores()); stored = Map.copyOf(available);
         var bindings = new HashMap<CanonicalOwnerId, ProductionCompletion>();
         compiled.ifPresent(definition -> input.stations().forEach(station -> currentCompletion(definition, station).ifPresent(value -> bindings.put(station.owner(), value))));
         physicalCompletions = Map.copyOf(bindings);
@@ -631,7 +632,7 @@ public final class OwnedProductionDemand {
         var coveredMaterials = present();
         for (var station : input.stations()) {
             port(station, ActorContainerItemOrder.StationPort.INPUT).forEach((kind, count) -> coveredMaterials.merge(kind, count, Math::addExact));
-            port(station, ActorContainerItemOrder.StationPort.FUEL).forEach((kind, count) -> coveredMaterials.merge(kind, count, Math::addExact));
+            heatPort(station).forEach((kind, count) -> coveredMaterials.merge(kind, count, Math::addExact));
         }
         incoming.forEach((kind, quantity) -> coveredMaterials.merge(kind, quantity, Math::addExact));
         promised.forEach((kind, quantity) -> coveredMaterials.merge(kind, quantity, Math::addExact));
@@ -1044,6 +1045,14 @@ public final class OwnedProductionDemand {
                 .forEach(kind -> result.put(kind, (long) input.stock().resources().unclaimedQuantity(id, input.home(), kind)));
         return result;
     }
+    /** Fuel at the station that a batch can really burn. */
+    private Map<String, Long> heatPort(ProductionStationOwnerState station) {
+        var result = port(station, ActorContainerItemOrder.StationPort.FUEL);
+        result.keySet().removeIf(kind -> input.rules().production().fuels().stream().anyMatch(fuel -> fuel.itemKind().equals(kind))
+                && StationFuelReceiving.stranded(input.rules(), station, input.stock(), kind, stored.getOrDefault(kind, 0),
+                    StationSupplyPlanning.slowestHearth(input.rules(), station, input.workers()), input.tick()));
+        return result;
+    }
     private ProductionChainAllocation.ProcessStock localStock(ProductionStationOwnerState station) {
         var materials = port(station, ActorContainerItemOrder.StationPort.INPUT);
         // Where towns plan ahead, a finished tool waiting to be collected does not close its workshop.
@@ -1052,7 +1061,7 @@ public final class OwnedProductionDemand {
                 && (station.machine().outputAdmission().isPresent()
                     || station.machine().operation().orElseThrow().inputCustody() instanceof ProductionOperation.RepairInput))
             return new ProductionChainAllocation.ProcessStock(station.station().id().value(), materials,
-                    port(station, ActorContainerItemOrder.StationPort.FUEL), station.machine().burnRemaining(input.tick()), 0);
+                    heatPort(station), station.machine().burnRemaining(input.tick()), 0);
         var retainedOrder = effectiveOrder(station).filter(order -> physicalProjection);
         // Current promises already contribute output coverage. Their inputs
         // cannot also fund a new successor during the same finite calculation.
@@ -1063,7 +1072,7 @@ public final class OwnedProductionDemand {
                     String kind = input.stock().resources().lots().get(lot).itemKind();
                     materials.computeIfPresent(kind, (ignored, held) -> Math.max(0, held - count));
                 }));
-        var fuel = port(station, ActorContainerItemOrder.StationPort.FUEL);
+        var fuel = heatPort(station);
         long heat = station.machine().burnRemaining(input.tick()), committedHeat = 0;
         var running = station.machine().operation().filter(operation -> !operation.transformed());
         // Forecast completion and successors share the actual unlit fuel and
@@ -1514,7 +1523,7 @@ public final class OwnedProductionDemand {
                 if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.output(), recipe.product().itemKind(),
                         Math.multiplyExact(selected.nextBatches(), ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe, speed))));
             });
-            var fuel = port(station, ActorContainerItemOrder.StationPort.FUEL);
+            var fuel = heatPort(station);
             long localHeat = StationSupplyPlanning.heatAtPort(input.rules().production(), station, input.stock(), input.tick());
             for (var need : heating) {
                 long heat = Math.max(0, need.heat() - localHeat);

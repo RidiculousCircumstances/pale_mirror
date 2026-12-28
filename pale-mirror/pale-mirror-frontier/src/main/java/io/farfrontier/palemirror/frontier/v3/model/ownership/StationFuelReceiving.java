@@ -26,6 +26,16 @@ public final class StationFuelReceiving {
                     recipe == null || order == null || rules.labour().commonWork().isEmpty() ? 0 : ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed));
         }
     }
+    /** A fuel port holds one kind. A remainder too small for any batch here, with too little in storage to add to it, keeps
+     * every other fuel out for good. It is no heat to plan with; it goes back to storage. */
+    static boolean stranded(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock, String kind, long stored, int speed, long tick) {
+        if (station.supply().isPresent() || station.machine().operation().isPresent()) return false;
+        var batch = rules.production().recipes().stream().filter(ProductionRecipe::requiresCombustion)
+                .filter(recipe -> rules.production().supports(station.station(), recipe))
+                .mapToLong(recipe -> ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, Math.max(1, speed))).min();
+        return batch.isPresent() && Math.addExact(StationSupplyPlanning.heatAtPort(rules.production(), station, stock, tick),
+                Math.multiplyExact(stored, rules.production().requireFuel(kind).burnTicks())) < batch.orElseThrow();
+    }
     public enum Decision { ORDINARY, WAIT_FOR_CAPACITY, SELECT_STORAGE }
 
     public static Decision decide(ProductionStationOwnerState station, FungibleResourceLedger stock,

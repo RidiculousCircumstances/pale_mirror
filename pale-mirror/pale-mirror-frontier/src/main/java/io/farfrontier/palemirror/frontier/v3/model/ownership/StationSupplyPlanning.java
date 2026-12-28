@@ -99,6 +99,11 @@ public final class StationSupplyPlanning {
         long required = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick);
         return required == 0 || heatAtPort(rules.production(), station, stock, tick) >= required;
     }
+    /** The slowest pace at which a batch may burn here: what a hearth must hold depends on who comes to tend it. */
+    static int slowestHearth(FrontierRuleset rules, ProductionStationOwnerState station, Collection<ResidentProfile> workers) {
+        return rules.production().recipes().stream().filter(ProductionRecipe::requiresCombustion).filter(recipe -> rules.production().supports(station.station(), recipe))
+                .mapToInt(recipe -> provisioningSpeed(rules, recipe, workers)).filter(speed -> speed > 0).min().orElse(1000);
+    }
     public static int provisioningSpeed(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
         if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) return 1000;
         return attendanceSpeeds(rules, recipe, workers).min().orElse(0);
