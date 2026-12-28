@@ -1448,8 +1448,10 @@ final class FrontierV3ResidentEconomy {
             if (job != null && job.phase() == HouseholdProductionJob.Phase.WORK && hot.isPresent() && entity instanceof Villager resident
                     && station.flatMap(value -> value.machine().operation()).flatMap(ProductionOperation::progress).filter(value -> value.running() && value.activeUntilTick() > level.getGameTime()).isPresent()
                     && FrontierV3SemanticMovement.arrived(level, resident, job.station().workerStation())) {
-                var socket = job.station().socketSurface(); FrontierV3WorkPresentation.face(resident, new net.minecraft.world.phys.Vec3(socket.x() + .5, socket.y() + 1.5, socket.z() + .5));
-                FrontierV3WorkPresentation.pulse(resident, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.HANDLE);
+                var socket = job.station().socketSurface();
+                FrontierV3WorkPresentation.work(resident, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.HANDLE,
+                        new net.minecraft.world.phys.Vec3(socket.x() + .5, socket.y() + 1.5, socket.z() + .5),
+                        station.orElseThrow().machine().operation().orElseThrow().progress().orElseThrow().activeUntilTick());
             }
             var produced = Optional.<StationEquipmentOrigin>empty();
             var equipment = new FrontierV3OwnedEquipmentTransactions.Facts(Optional.empty(), Optional.empty());

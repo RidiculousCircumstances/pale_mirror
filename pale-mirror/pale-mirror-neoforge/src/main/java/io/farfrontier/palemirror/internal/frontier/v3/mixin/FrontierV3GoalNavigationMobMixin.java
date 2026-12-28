@@ -22,6 +22,7 @@ abstract class FrontierV3GoalNavigationMobMixin {
         var mob = (Mob)(Object)this;
         if (FrontierV3MobMotionLifecycle.usesMinecraftPhysics(mob)) {
             FrontierV3MobMotionLifecycle.suppressUnownedSteering(mob);
+            FrontierV3MobMotionLifecycle.turnHead(mob);
             callback.cancel();
         }
     }
