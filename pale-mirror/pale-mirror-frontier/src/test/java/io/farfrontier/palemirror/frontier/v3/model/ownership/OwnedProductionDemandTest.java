@@ -3668,6 +3668,31 @@ class OwnedProductionDemandTest {
                 "dropping an unbacked candidate must preserve the physically delivered input for the still-selected recipe");
     }
 
+    @Test void fuelTooLittleForABatchLeavesTheOvenUnlessStorageCanAddToIt() {
+        var oven = station("stranded_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var compartment = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        var account = ContainerResourceAccounts.id(compartment);
+        var economy = guardEconomy(0).owner();
+        for (int stored : List.of(0, 5)) for (String item : List.of("minecraft:birch_planks", "minecraft:coal")) {
+            var fuel = new SubjectId("lot:stranded"); var spare = new SubjectId("lot:spare");
+            var lots = new HashMap<SubjectId, ResourceLot>(Map.of(fuel, new ResourceLot(fuel, HOME, item, 1, "remainder", List.of())));
+            var accounts = new HashMap<SubjectId, CustodyAccount>(Map.of(account, new CustodyAccount(account, compartment, Map.of(fuel, 1), Map.of())));
+            if (stored > 0) {
+                var place = new ResourceCustody.Container(STORE); var id = ContainerResourceAccounts.id(place);
+                lots.put(spare, new ResourceLot(spare, HOME, item, stored, "stored", List.of()));
+                accounts.put(id, new CustodyAccount(id, place, Map.of(spare, stored), Map.of()));
+            }
+            var stock = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+            var decision = new SettlementProductionPlan(economy, 1, Set.of(STORE), Set.of(item),
+                    List.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+            var idle = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), decision));
+            var needs = StationDeliveryNeeds.read(RULES, oven, idle, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                    .filter(CargoDeliveryNeed::fungibleCollection).map(CargoDeliveryNeed::payload).toList();
+            boolean stranded = stored == 0 && item.endsWith("planks");
+            assertEquals(stranded ? List.of(new CargoDeliveryNeed.Material(item, 1)) : List.of(), needs, item + " with " + stored + " stored");
+        }
+    }
+
     @Test void aReleasedOvenReturnsUsefulFuelAndAReplacementOrderProtectsIt() {
         var oven = station("reclaim_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var compartment = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
