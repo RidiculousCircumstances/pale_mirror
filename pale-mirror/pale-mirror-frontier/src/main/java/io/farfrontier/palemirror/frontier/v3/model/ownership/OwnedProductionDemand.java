@@ -676,10 +676,10 @@ public final class OwnedProductionDemand {
     }
     private record ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
             List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local,
-            Map<String, RepairService> services, Map<String, CompletionBinding> completions, boolean fillsStations) {
+            Map<String, RepairService> services, Map<String, CompletionBinding> completions, boolean fillsStations, boolean sharesStations) {
         ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
-                List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local, boolean fillsStations) {
-            this(planner, recipes, processes, local, Map.of(), Map.of(), fillsStations);
+                List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local, boolean fillsStations, boolean sharesStations) {
+            this(planner, recipes, processes, local, Map.of(), Map.of(), fillsStations, sharesStations);
         }
         ScopedAllocation withServices(List<RepairService> additions) {
             if (additions.isEmpty()) return this;
@@ -699,7 +699,7 @@ public final class OwnedProductionDemand {
                 service.alternatives().forEach(process -> { aliases.put(process.id(), service.key()); addition.completion().ifPresent(value -> bindings.put(process.id(), value)); });
             }
             return new ScopedAllocation(planner.withServices(additions.stream().map(RepairService::service).toList()),
-                    Map.copyOf(aliases), List.copyOf(all), Map.copyOf(stocks), Map.copyOf(keys), Map.copyOf(bindings), fillsStations);
+                    Map.copyOf(aliases), List.copyOf(all), Map.copyOf(stocks), Map.copyOf(keys), Map.copyOf(bindings), fillsStations, sharesStations);
         }
         Optional<ProductionMaterialProgramme> materialProgramme(ProductionChainAllocation selected, List<SourceProductionRequest> requests,
                 CanonicalOwnerId stockOwner, long capturedAt, Optional<String> query, Set<String> deferred) {
@@ -837,8 +837,7 @@ public final class OwnedProductionDemand {
             java.util.function.Predicate<ProductionChainAllocation.Release> same = release -> workplaceKey(release.process()).filter(key::equals).isPresent();
             if (!fillsStations || key.maintenanceTarget().isPresent()) return StationLoad.first(allocation.releases().stream().filter(same).toList());
             var process = processes.stream().filter(value -> workplaceKey(value.id()).filter(key::equals).isPresent()).findFirst().orElseThrow();
-            long units = process.inputs().values().stream().mapToLong(Integer::longValue).sum();
-            long capacity = Math.max(1, 64 / Math.max(1, Math.max(units, process.outputPerBatch())));
+            long capacity = fullLoad(process);
             return StationLoad.full(allocation.releases().stream().filter(release -> Optional.ofNullable(local.get(release.process()))
                     .filter(place -> place.scope().equals(key.station().value())).isPresent()).toList(), same, capacity);
         }
@@ -856,7 +855,20 @@ public final class OwnedProductionDemand {
             for (var process : processes) workplaceKey(process.process()).ifPresent(key -> result.add(new ProductionWorkplace(
                     key.station(), key.recipe(), process.batches(), process.inputs(), process.fuels(), List.of(),
                     process.batches(), key.maintenanceTarget())));
-            return List.copyOf(result);
+            if (!sharesStations) return List.copyOf(result);
+            var able = new TreeMap<String, Set<SubjectId>>();
+            for (var process : this.processes) if (!completions.containsKey(process.id())) workplaceKey(process.id())
+                    .filter(key -> key.maintenanceTarget().isEmpty()).ifPresent(key -> able.computeIfAbsent(key.recipe(), ignored -> new HashSet<>()).add(key.station()));
+            // A station with an order or a fire of its own gets its next load when that is done.
+            var occupied = new HashSet<SubjectId>();
+            for (var process : processes) if (completions.containsKey(process.process())) Optional.ofNullable(local.get(process.process()))
+                    .ifPresent(place -> occupied.add(new SubjectId(place.scope())));
+            return StationSpread.spread(result, able, occupied, recipe -> this.processes.stream()
+                    .filter(process -> recipe.equals(recipes.get(process.id()))).findFirst().map(ScopedAllocation::fullLoad).orElse(1L));
+        }
+        private static long fullLoad(SupplyPlanner.Process process) {
+            long units = process.inputs().values().stream().mapToLong(Integer::longValue).sum();
+            return Math.max(1, 64 / Math.max(1, Math.max(units, process.outputPerBatch())));
         }
         Set<String> ids(Set<String> original) {
             return recipes.entrySet().stream().filter(entry -> original.contains(entry.getValue())).map(Map.Entry::getKey)
@@ -1034,7 +1046,7 @@ public final class OwnedProductionDemand {
         }
         return new ScopedAllocation(new ProductionChainAllocation(expanded, present(), Map.of(), labour(candidates), Map.of(),
                 referencesForPresent(), locals).withLabourCalendar(labourCalendar()).withHaul(physicalProjection ? timed.haul().map(LocalHaul::withoutInbound) : timed.haul()), Map.copyOf(aliases), List.copyOf(expanded), Map.copyOf(locals), Map.of(), Map.copyOf(completions),
-                input.rules().goodsTrade().supplyPlanning().fillsStations());
+                input.rules().goodsTrade().supplyPlanning().fillsStations(), input.rules().goodsTrade().supplyPlanning().plansAhead());
     }
     private Map<String, Long> port(ProductionStationOwnerState station, ActorContainerItemOrder.StationPort port) {
         var result = new TreeMap<String, Long>();
