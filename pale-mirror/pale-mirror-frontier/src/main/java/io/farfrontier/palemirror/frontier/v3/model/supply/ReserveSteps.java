@@ -68,29 +68,31 @@ public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean
             long urgent = units(share.urgent(), request, credited);
             if (urgent > 0) result.add(new Step(i, 0, urgent, Math.min(request.deadline(), urgentWithin), request.priority(), false));
         }
+        fill(result, stores, last + 1, requests, credited, stock, prices);
+        fill(result, inputs, last + 3, requests, credited, stock, prices);
+        return result;
+    }
+    /** Every store of the group to half, then every one to the full target, the cheapest to finish first. */
+    private void fill(List<Step> result, List<Integer> group, int rank, List<ProductionChainAllocation.Request> requests,
+            Map<String, Long> credited, Map<String, Long> stock, Map<String, Long> prices) {
         for (boolean second : new boolean[]{false, true}) {
             var costs = new HashMap<Integer, Long>();
-            for (int i : stores) {
+            for (int i : group) {
                 String item = requests.get(i).item();
                 var share = shares.get(item);
                 long level = Math.addExact(stock.getOrDefault(item, 0L), credited.getOrDefault(item, 0L));
                 long missing = Math.max(0, (second ? share.total() : share.half()) - level);
                 costs.put(i, Math.multiplyExact(missing, Math.max(1, prices.getOrDefault(item, 1L))));
             }
-            stores.stream().sorted(Comparator.<Integer>comparingLong(costs::get).thenComparingInt(i -> requests.get(i).priority())
+            group.stream().sorted(Comparator.<Integer>comparingLong(costs::get).thenComparingInt(i -> requests.get(i).priority())
                     .thenComparingInt(i -> i)).forEach(i -> {
                 var request = requests.get(i);
                 var share = shares.get(request.item());
                 long half = units(share.half(), request, credited);
-                result.add(second ? new Step(i, half, request.maximum(), request.deadline(), last + 2, true)
-                        : new Step(i, units(share.urgent(), request, credited), half, request.deadline(), last + 1, true));
+                result.add(second ? new Step(i, half, request.maximum(), request.deadline(), rank + 1, true)
+                        : new Step(i, units(share.urgent(), request, credited), half, request.deadline(), rank, true));
             });
         }
-        for (int i : inputs) {
-            var request = requests.get(i);
-            result.add(new Step(i, units(shares.get(request.item()).urgent(), request, credited), request.maximum(), request.deadline(), last + 3, true));
-        }
-        return result;
     }
     private static long units(long level, ProductionChainAllocation.Request request, Map<String, Long> credited) {
         return Math.clamp(level - credited.getOrDefault(request.item(), 0L), 0L, request.maximum());

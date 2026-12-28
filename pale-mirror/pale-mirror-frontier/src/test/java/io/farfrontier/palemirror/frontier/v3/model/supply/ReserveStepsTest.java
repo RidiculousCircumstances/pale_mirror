@@ -108,10 +108,20 @@ class ReserveStepsTest {
                 new Request("charcoal", 30, 96_000, Set.of("kiln"), 2));
         var steps = new ArrayList<>(reserves.steps(requests, Map.of(), Map.of(), Map.of()));
         var grain = steps.stream().filter(step -> step.index() == 0).toList();
-        assertEquals(1, grain.size()); assertEquals(400, grain.getFirst().upTo());
+        assertEquals(List.of(200L, 400L), grain.stream().map(ReserveSteps.Step::upTo).toList());
         assertTrue(steps.stream().filter(step -> step.index() != 0).allMatch(step -> step.rank() < grain.getFirst().rank()));
         assertEquals(reserves.service(Map.of("bread", 100L)), reserves.service(Map.of("bread", 100L, "wheat", 400L)));
         assertTrue(reserves.service(Map.of("bread", 101L)) > reserves.service(Map.of("bread", 100L, "wheat", 400L)));
         assertEquals(0, reserves.needed("wheat", 0));
+    }
+
+    /** A large granary must not take every spare hand before the small timber store has got its first half. */
+    @Test void inputsShareTheSpareHandsLikeFinishedGoods() {
+        var reserves = new ReserveSteps(Map.of("wheat", new ReserveSteps.Share(0, 400, true), "log", new ReserveSteps.Share(0, 50, true)), 48_000, true);
+        var requests = List.of(new Request("wheat", 400, 96_000, Set.of("field"), 0), new Request("log", 50, 96_000, Set.of("forest"), 1));
+        var steps = new ArrayList<>(reserves.steps(requests, Map.of(), Map.of(), Map.of()));
+        steps.sort(java.util.Comparator.comparingInt(ReserveSteps.Step::rank));
+        assertEquals(List.of(1, 0, 1, 0), steps.stream().map(ReserveSteps.Step::index).toList());
+        assertEquals(List.of(25L, 200L, 50L, 400L), steps.stream().map(ReserveSteps.Step::upTo).toList());
     }
 }
