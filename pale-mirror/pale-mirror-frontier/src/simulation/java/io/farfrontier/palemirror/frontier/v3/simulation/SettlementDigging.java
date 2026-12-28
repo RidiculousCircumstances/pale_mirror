@@ -13,6 +13,7 @@ final class SettlementDigging {
     private final List<TurnQueue.Wake> turns;
     private final TurnQueue.Delivery changed;
     private final List<Map<String, Object>> audit = new ArrayList<>();
+    private final Map<MiningWorkSelection.Contact, Long> rejected = new HashMap<>();
     private MiningWorkSelection.Preparation preparation;
     /** An offer carries the next work number of the mines. No other search may start until its tool is reserved,
      * or two workers would choose the same one. */
@@ -31,6 +32,7 @@ final class SettlementDigging {
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 
     private MiningWorkSelection.Input capture(long tick) {
+        rejected.values().removeIf(until -> until <= tick);
         var stock = owners.stock();
         var workers = opening.workers(stock);
         var people = workers.people().stream().map(worker -> new MiningWorkSelection.Person(worker.authority(),
@@ -38,7 +40,7 @@ final class SettlementDigging {
         var tools = workers.tools().stream().map(source -> new MiningWorkSelection.Tool(source.state(),
                 source.storage(), source.returning(), source.hot(), source.cold())).toList();
         return new MiningWorkSelection.Input(opening.state.geography(), mines.state(), owners.economy(), people, tools,
-                stock, opening.state.storage, opening.population.view(), Set.of(), tick);
+                stock, opening.state.storage, opening.population.view(), Set.copyOf(rejected.keySet()), tick);
     }
 
     void begin() {
@@ -89,7 +91,7 @@ final class SettlementDigging {
             begin();
             return;
         }
-        if (!new SettlementDig(job, queue, opening, owners, mines, turns, audit, changed).start(job, this::another)) {
+        if (!new SettlementDig(job, queue, opening, owners, mines, turns, audit, rejected, changed).start(job, this::another)) {
             auditRow.put("retry", "DECLINED_ON_PUBLICATION");
             offered = false;
             repeat();

@@ -15,11 +15,16 @@ final class SettlementDig extends SettlementWork {
     private final TurnQueue.Delivery changed;
     /** Runs once the tool is reserved or the offer is gone: only then may another worker choose a tool. */
     private TurnQueue.Delivery answered;
+    /** Faces and tools without a way to them, until the next work window. The choice of work leaves them out. */
+    private final Map<MiningWorkSelection.Contact, Long> rejected;
+    private Optional<ActivityRouteRefusal> refusal = Optional.empty();
 
     SettlementDig(MiningJob offer, TurnQueue queue, SettlementOpening opening, SettlementAdmission owners,
-            SettlementMining mines, List<TurnQueue.Wake> turns, List<Map<String, Object>> audit, TurnQueue.Delivery changed) {
+            SettlementMining mines, List<TurnQueue.Wake> turns, List<Map<String, Object>> audit,
+            Map<MiningWorkSelection.Contact, Long> rejected, TurnQueue.Delivery changed) {
         super(queue, opening, owners, turns, audit);
         this.mines = mines;
+        this.rejected = rejected;
         this.changed = changed;
         actor = offer.actor();
         implement = offer.toolClaim().target().subject();
@@ -46,6 +51,20 @@ final class SettlementDig extends SettlementWork {
     private MiningJob job() { return mines.state().jobs().get(actor); }
     @Override void wake(String why) {
         queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, why, this::advance);
+    }
+
+    /** The shared review gives the job up and brings the tool back, as it does for the server. */
+    @Override protected boolean refused(SurfaceAnchor station) {
+        var phase = job().phase();
+        if (phase != MiningJob.Phase.TO_FACE && phase != MiningJob.Phase.TO_TOOL
+                || job().stock().isPresent() || job().toolRequest().isPresent() || refusal.isPresent()) return false;
+        var origin = body().body().location().supportingSurface();
+        refusal = Optional.of(new ActivityRouteRefusal(grant().orElseThrow(), movementOrder().orElseThrow(), origin,
+                PedestrianRouteResult.Status.NO_PATH));
+        rejected.put(new MiningWorkSelection.Contact(actor, origin, station),
+                SettlementDailySchedule.from(opening.state.world.ruleset().residentLife()).nextWindowBoundaryAfter(queue.dispatch().tick()));
+        wake("extraction/unreachable");
+        return true;
     }
 
     private void advance() {
@@ -81,6 +100,7 @@ final class SettlementDig extends SettlementWork {
         var proposed = inspect(Optional.empty());
         if (proposed.isPresent()) {
             mines.publish(proposed.orElseThrow());
+            refusal = Optional.empty();
             // A colleague may be waiting for the one store access of this trade.
             opening.waits.published(queue);
             audit.add(Map.of("tick", at, "worker", actor.value(), "old", current.phase(), "phase", job() == null ? "RETIRED" : job().phase().name(), "jobRevision", mines.state().revision()));
@@ -163,7 +183,7 @@ final class SettlementDig extends SettlementWork {
         var captured = new MiningWorkReview.Input(actor, current, person(), body(), owners.economy(), item(), owners.stock(),
                 Optional.empty(), Optional.of(cold), offer, toolAction, effect, current.flatMap(this::destination), Optional.empty(),
                 current.flatMap(this::transfer),
-                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permits(current.isPresent()), at, current.flatMap(this::returning))
+                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permits(current.isPresent()), at, current.flatMap(this::returning), refusal)
                 .fit(OrdinaryWorkReadiness.fitnessPermille(rules, opening.population.view(), actor, at));
         return MiningWorkReview.review(mines.state(), rules, captured);
     }
