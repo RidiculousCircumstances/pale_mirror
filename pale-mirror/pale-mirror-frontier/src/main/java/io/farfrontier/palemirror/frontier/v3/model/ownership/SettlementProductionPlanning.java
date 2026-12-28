@@ -409,6 +409,9 @@ public final class SettlementProductionPlanning {
             priorities.put(item, SupplyPriority.from(missing, demand.targets().getOrDefault(item, missing),
                     Optional.of(need), policy == null ? 0 : policy.leadTicks()));
         });
+        if (rules.goodsTrade().supplyPlanning().plansAhead())
+            stoppedTrades(rules, demand.toolDeficits()).forEach((tool, urgency) -> priorities.merge(tool, urgency,
+                    (first, second) -> first.compareTo(second) <= 0 ? first : second));
         demand.capacityRestoration().forEach((tool, consumers) ->
                 consumers.forEach(consumer -> inputs.computeIfAbsent(consumer, ignored -> new TreeSet<>()).add(tool)));
         var changed = new ArrayDeque<>(priorities.keySet());
@@ -424,6 +427,19 @@ public final class SettlementProductionPlanning {
             }
         }
         return priorities;
+    }
+
+    /** A trade without one usable tool stands still, so its tool goes before the spare of a trade that is working and
+     * before goods made for the store. A repair adds no unit to the supply plan and would otherwise carry no urgency. */
+    static Map<String, SupplyPriority> stoppedTrades(FrontierRuleset rules, List<EquipmentStockProjection.Deficit> deficits) {
+        var result = new HashMap<String, SupplyPriority>();
+        for (var deficit : deficits) {
+            var need = deficit.demand();
+            if (need.plannedWear() == 0 || deficit.missingUnits() < need.concurrentUnits()) continue;
+            var urgency = new SupplyPriority(SupplyPriority.Tier.PRODUCTION, 0, need.concurrentUnits(), need.concurrentUnits());
+            rules.tools().definitions().values().stream().filter(need::supports).forEach(tool -> result.put(tool.itemKind(), urgency));
+        }
+        return Map.copyOf(result);
     }
 
     private static Map<String, Set<String>> selectedDependencies(OwnedProductionDemand.Result demand) {
