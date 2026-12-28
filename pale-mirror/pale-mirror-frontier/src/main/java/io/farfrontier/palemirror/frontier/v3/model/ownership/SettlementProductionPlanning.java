@@ -410,7 +410,8 @@ public final class SettlementProductionPlanning {
                     Optional.of(need), policy == null ? 0 : policy.leadTicks()));
         });
         if (rules.goodsTrade().supplyPlanning().plansAhead())
-            stoppedTrades(rules, demand.toolDeficits()).forEach((tool, urgency) -> priorities.merge(tool, urgency,
+            (rules.labour().commonWork().filter(io.farfrontier.palemirror.frontier.v3.model.work.WorkRules::scarceToolsFirst).isPresent()
+                    ? scarceTools(rules, demand.toolDeficits()) : stoppedTrades(rules, demand.toolDeficits())).forEach((tool, urgency) -> priorities.merge(tool, urgency,
                     (first, second) -> first.compareTo(second) <= 0 ? first : second));
         demand.capacityRestoration().forEach((tool, consumers) ->
                 consumers.forEach(consumer -> inputs.computeIfAbsent(consumer, ignored -> new TreeSet<>()).add(tool)));
@@ -438,6 +439,20 @@ public final class SettlementProductionPlanning {
             if (need.plannedWear() == 0 || deficit.missingUnits() < need.concurrentUnits()) continue;
             var urgency = new SupplyPriority(SupplyPriority.Tier.PRODUCTION, 0, need.concurrentUnits(), need.concurrentUnits());
             rules.tools().definitions().values().stream().filter(need::supports).forEach(tool -> result.put(tool.itemKind(), urgency));
+        }
+        return Map.copyOf(result);
+    }
+
+    /** Every trade that will run out of tools within its planned work, ranked by how much of that work has no tool.
+     * One more hoe for another pair of hands used to tie with the last pickaxe, and a tie went by the item's name. */
+    static Map<String, SupplyPriority> scarceTools(FrontierRuleset rules, List<EquipmentStockProjection.Deficit> deficits) {
+        var result = new HashMap<>(stoppedTrades(rules, deficits));
+        for (var deficit : deficits) {
+            var need = deficit.demand();
+            if (deficit.missingWear() == 0) continue;
+            var urgency = new SupplyPriority(SupplyPriority.Tier.PRODUCTION, 0, deficit.missingWear(), need.plannedWear());
+            rules.tools().definitions().values().stream().filter(need::supports).forEach(tool -> result.merge(tool.itemKind(), urgency,
+                    (first, second) -> first.compareTo(second) <= 0 ? first : second));
         }
         return Map.copyOf(result);
     }

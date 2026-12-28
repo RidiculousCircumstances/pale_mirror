@@ -17,6 +17,23 @@ class StoppedTradePriorityTest {
         return new EquipmentStockProjection.Deficit(new EquipmentDemand("mining", List.of(new EquipmentRequirement.Operation(operation)), needed,
                 wear == 0 ? Optional.empty() : Optional.of(new EquipmentDemand.Wear(wear, 10)), EquipmentDemand.Acquisition.PRODUCE_OR_BUY), missing, wear);
     }
+    private static EquipmentStockProjection.Deficit farmers(int needed, int missing, long wear, long lacking) {
+        var hoe = RULES.tools().require("minecraft:stone_hoe");
+        var operation = hoe.abilities().entrySet().stream().map(entry -> new ToolRequirement(entry.getKey(), entry.getValue(), 1))
+                .filter(value -> !hoe.makeshift(value)).findFirst().orElseThrow();
+        return new EquipmentStockProjection.Deficit(new EquipmentDemand("field", List.of(new EquipmentRequirement.Operation(operation)), needed,
+                Optional.of(new EquipmentDemand.Wear(wear, 10)), EquipmentDemand.Acquisition.PRODUCE_OR_BUY), missing, lacking);
+    }
+    @Test void aNearlySpentPickaxeGoesBeforeOneMoreHoe() {
+        var pick = miners(7, 6, 620);
+        var some = SettlementProductionPlanning.scarceTools(RULES, List.of(farmers(20, 13, 700, 217), pick));
+        assertTrue(some.get(PICKAXE).compareTo(some.get("minecraft:stone_hoe")) < 0, some.toString());
+        assertFalse(SettlementProductionPlanning.scarceTools(RULES, List.of(farmers(20, 13, 700, 0))).containsKey("minecraft:stone_hoe"), "spare hands can wait");
+        var worse = SettlementProductionPlanning.scarceTools(RULES, List.of(farmers(20, 20, 700, 700), new EquipmentStockProjection.Deficit(pick.demand(), 0, 60)));
+        assertTrue(worse.get("minecraft:stone_hoe").compareTo(worse.get(PICKAXE)) < 0, "the worse shortage goes first");
+        assertFalse(RULES.labour().commonWork().orElseThrow().scarceToolsFirst());
+        assertTrue(FrontierRulesets.installed("frontier-v3-natural-solo-30-r19").labour().commonWork().orElseThrow().scarceToolsFirst());
+    }
     @Test void onlyATradeWithoutAnyUsableToolComesFirst() {
         var stopped = SettlementProductionPlanning.stoppedTrades(RULES, List.of(miners(2, 2, 75)));
         assertTrue(stopped.containsKey(PICKAXE), stopped.toString());
