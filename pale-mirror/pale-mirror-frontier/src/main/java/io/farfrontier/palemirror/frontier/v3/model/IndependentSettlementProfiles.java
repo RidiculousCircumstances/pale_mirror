@@ -36,7 +36,7 @@ public final class IndependentSettlementProfiles {
     /** The same, with natural-solo-30-r19. */
     private static final String OPEN_FIELD_ECONOMY = "-economy-r19";
     private static final int STRESS_SETTLEMENT_SURVEY_RADIUS = 176;
-    private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
+    private enum Scenario { INDEPENDENT, ISOLATED, NEIGHBOURS, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
     private record Selection(String world, List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
         private Selection { sites = List.copyOf(sites); }
         private Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
@@ -63,6 +63,10 @@ public final class IndependentSettlementProfiles {
         // The same rules in a world none of them was tuned on.
         for (var economy : List.of(CHOICE_ECONOMY, REST_ECONOMY, NIGHT_ECONOMY, SOWN_ECONOMY, OPEN_FIELD_ECONOMY)) result.put(PREFIX + "seed141-isolated-3" + economy,
                 new Selection("seed141-three", List.of(0, 1, 2), OptionalInt.empty(), 30, Scenario.ISOLATED));
+        // The same two worlds with towns that know each other's market. Nothing else differs, so a run shows what trade changes.
+        result.put(PREFIX + "neighbours-3" + OPEN_FIELD_ECONOMY, new Selection(List.of(0, 2, 3), OptionalInt.empty(), 30, Scenario.NEIGHBOURS));
+        result.put(PREFIX + "seed141-neighbours-3" + OPEN_FIELD_ECONOMY,
+                new Selection("seed141-three", List.of(0, 1, 2), OptionalInt.empty(), 30, Scenario.NEIGHBOURS));
         for (int site = 2; site <= 10; site++) {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
@@ -187,7 +191,7 @@ public final class IndependentSettlementProfiles {
         return switch (selection.scenario()) {
             case ISOLATED, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS -> false;
             case LINKED -> Math.abs(bootstrap.settlements().indexOf(left) - bootstrap.settlements().indexOf(right)) == 1;
-            case INDEPENDENT, DENSE -> true;
+            case INDEPENDENT, NEIGHBOURS, DENSE -> true;
         };
     }
 

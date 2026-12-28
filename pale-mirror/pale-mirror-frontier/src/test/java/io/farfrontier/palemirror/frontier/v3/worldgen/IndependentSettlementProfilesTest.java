@@ -88,6 +88,22 @@ final class IndependentSettlementProfilesTest {
         }
     }
 
+    @Test void neighboursDifferFromIsolatedTownsOnlyByKnowingEachOther() {
+        for (var world : List.of("", "seed141-")) {
+            var apart = FrontierRulesets.installed(PREFIX + world + "isolated-3-economy-r19");
+            var near = FrontierRulesets.installed(PREFIX + world + "neighbours-3-economy-r19");
+            assertEquals(apart.worldLayout(), near.worldLayout());
+            assertEquals(apart.initialSettlementStocks(), near.initialSettlementStocks());
+            assertEquals(apart.goodsTrade(), near.goodsTrade());
+            if (!world.isEmpty()) continue; // the fixture survey belongs to seed 140
+            var alone = GoodsParticipantDeclarations.initial(bootstrap(apart));
+            var market = GoodsParticipantDeclarations.initial(bootstrap(near));
+            assertTrue(alone.participants().values().stream().allMatch(town -> town.known().isEmpty()));
+            assertEquals(3, market.participants().size());
+            assertTrue(market.participants().values().stream().allMatch(town -> town.known().size() == 2));
+        }
+    }
+
     @Test void linkedAndDenseDiagnosticWorldsRetainTheSameUnequalOpeningStocks() {
         var linked = FrontierRulesets.installed(PREFIX + "linked-five");
         var dense = FrontierRulesets.installed(PREFIX + "dense-five");
