@@ -34,6 +34,12 @@ class ProductionUseTest {
         assertTrue(Math.abs(reserves.get(LOG) - 100) <= 1 && Math.abs(reserves.get(IRON) - 5) <= 1, reserves.toString());
         assertEquals(Map.of(), use.reserves(FrontierRulesets.installed("frontier-v3-natural-solo-30-r17")));
     }
+    @Test void theGrainReserveGrowsWithTheBakingInsteadOfStartingFull() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r18"); var grain = "minecraft:wheat";
+        assertEquals(Map.of(), ProductionUse.NONE.reserves(rules), "nothing is baked yet, so ripe grain goes to the ovens first");
+        long early = steady(2, Map.of(grain, 200L)).reserves(rules).get(grain), settled = steady(24, Map.of(grain, 200L)).reserves(rules).get(grain);
+        assertTrue(early < settled / 2 && Math.abs(settled - 500) <= 5, early + " then " + settled);
+    }
     @Test void aStoreSavedBeforeUseWasRecordedStillLoads() {
         var stock = ResourceConsumptionStockTest.plan(ResourceConsumptionStockTest.stock(6), 1, List.of(ResourceConsumptionStockTest.commitment()));
         var bytes = ResourceStockCodec.snapshot(stock);

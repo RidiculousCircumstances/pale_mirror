@@ -108,15 +108,4 @@ class HouseholdFoodDemandTest {
         var supplied = new FungibleResourceLedger(lots, Map.of(), Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(wheat, 6, coal, 1), Map.of())), Map.of());
         assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, OwnedStockFixtures.fresh(STOCK, supplied, input.controllers()), List.of(), List.of(container), Set.of(), Map.of(), 0));
     }
-
-    /** Use a day times one day to replace, half of that for safety and a lot of one day. */
-    @Test void grainIsKeptInStoreByTheReserveFormulaAndOnlyUnderTheNewestRules() {
-        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r18"); var living = residents();
-        long day = rules.residentLife().dayTicks(), reserve = HouseholdFoodDemand.grainReserve(rules, living, 0);
-        long used = HouseholdFoodDemand.breadConsumption(rules, living, 0).over(day * 10) * 3;
-        assertTrue(Math.abs(reserve * 4 - used) <= 12, reserve + " for " + used + " in ten days");
-        assertTrue(HouseholdFoodDemand.grainReserve(rules, living.subList(0, 10), 0) < reserve, "fewer eaters keep less");
-        assertEquals(0, HouseholdFoodDemand.grainReserve(rules, List.of(), 0));
-        assertEquals(0, HouseholdFoodDemand.grainReserve(FrontierRulesets.installed("frontier-v3-natural-solo-30-r17"), living, 0));
-    }
 }
