@@ -55,6 +55,11 @@ final class SettlementDays {
         return Arrays.stream(kinds).mapToInt(kind -> stock.getOrDefault(kind, 0)).sum();
     }
 
+    /** Towns fell whatever grows nearby, so wood is counted over every species. */
+    private int wood(Map<String, Integer> stock, String suffix) {
+        return stock.entrySet().stream().filter(entry -> entry.getKey().endsWith(suffix)).mapToInt(Map.Entry::getValue).sum();
+    }
+
     void close(long tick, long day) {
         owners.book().balance(owners.stock());
         var household = opening.population.view();
@@ -91,7 +96,7 @@ final class SettlementDays {
         owners.stock().resources().lots().values().forEach(lot -> totals.merge(lot.itemKind(), lot.quantity(), Math::addExact));
         rows.append(day).append(',').append(tick).append(',').append(living).append(',').append(hungry).append(',').append(meals).append(',')
                 .append(busy).append(',').append(stored(totals, "minecraft:bread")).append(',').append(stored(totals, "minecraft:wheat")).append(',')
-                .append(stored(totals, "minecraft:oak_planks")).append(',').append(stored(totals, "minecraft:oak_log")).append(',')
+                .append(wood(totals, "_planks")).append(',').append(wood(totals, "_log")).append(',')
                 .append(stored(totals, "minecraft:coal", "minecraft:charcoal")).append(',').append(owners.book().produced("minecraft:bread")).append(',')
                 .append(tools).append(',').append(worn).append(',').append(opening.logistics.jobs().size());
         for (var shape : TOOLS) rows.append(',').append(wear.getOrDefault(shape, 0));
