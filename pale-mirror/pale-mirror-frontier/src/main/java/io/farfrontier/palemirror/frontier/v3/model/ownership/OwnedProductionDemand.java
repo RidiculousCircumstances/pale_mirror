@@ -1496,7 +1496,7 @@ public final class OwnedProductionDemand {
     }
     private List<SupplyPlanner.Dependency> completionDependencies(Result proposal, Set<SubjectId> continuing,
             Map<SubjectId, Map<String, Long>> completionFuels, List<ProductionCompletion> currentCompletions) {
-        record Heating(SubjectId step, String product, long heat) { }
+        record Heating(SubjectId step, ProductionRecipe recipe, long heat) { String product() { return recipe.product().itemKind(); } }
         var result = new ArrayList<SupplyPlanner.Dependency>();
         var heldFuel = new HashMap<String, Long>();
         var completionByStation = physicalCompletions;
@@ -1517,7 +1517,7 @@ public final class OwnedProductionDemand {
             operation.ifPresent(value -> {
                 var recipe = input.rules().production().require(value.recipeId());
                 int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
-                if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.outputId(), recipe.product().itemKind(),
+                if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.outputId(), recipe,
                         ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(), speed, input.tick())));
             });
             var selectedCompletion = Optional.ofNullable(completionByStation.get(station.owner()));
@@ -1537,7 +1537,7 @@ public final class OwnedProductionDemand {
                     if (missing > 0) result.add(new SupplyPlanner.Dependency(recipe.product().itemKind(), item, missing, SupplyPlanner.Reason.PRODUCTION_INPUT));
                 });
                 int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
-                if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.output(), recipe.product().itemKind(),
+                if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.output(), recipe,
                         Math.multiplyExact(selected.nextBatches(), ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe, speed))));
             });
             var fuel = heatPort(station);
@@ -1547,8 +1547,7 @@ public final class OwnedProductionDemand {
                 localHeat = Math.max(0, localHeat - need.heat());
                 if (heat == 0) continue;
                 var fuels = new TreeMap<String, Long>();
-                input.rules().production().fuels().stream().filter(value -> !value.itemKind().equals(need.product()))
-                        .forEach(value -> fuels.put(value.itemKind(), value.burnTicks()));
+                input.rules().production().fuelsFor(need.recipe()).forEach(value -> fuels.put(value.itemKind(), value.burnTicks()));
                 var selectedFuels = new TreeMap<String, Long>();
                 var completion = selectedHere.filter(value -> value.output().equals(need.step()));
                 completion.stream().flatMap(value -> value.fuels().keySet().stream()).filter(fuels::containsKey)
@@ -1600,7 +1599,7 @@ public final class OwnedProductionDemand {
             if (missing == 0) continue;
             var fuels = new TreeMap<String, Long>();
             var selectedFuels = new TreeMap<String, Long>();
-            for (var fuel : input.rules().production().fuels()) if (!fuel.itemKind().equals(recipe.product().itemKind())) {
+            for (var fuel : input.rules().production().fuelsFor(recipe)) {
                 fuels.put(fuel.itemKind(), fuel.burnTicks());
                 if (completion.fuels().containsKey(fuel.itemKind())) selectedFuels.put(fuel.itemKind(), fuel.burnTicks());
             }
@@ -2498,7 +2497,7 @@ public final class OwnedProductionDemand {
         var fuel = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
         long heat = station.machine().burnRemaining(tick);
         for (var definition : rules.production().fuels()) {
-            long quantity = available.getOrDefault(definition.itemKind(), 0);
+            long quantity = rules.production().fires(recipe, definition.itemKind()) ? available.getOrDefault(definition.itemKind(), 0) : 0;
             if (resources.accounts().containsKey(fuel)) quantity = Math.addExact(quantity, resources.unclaimedQuantity(fuel, home, definition.itemKind()));
             heat = Math.addExact(heat, Math.multiplyExact(quantity, definition.burnTicks()));
         }

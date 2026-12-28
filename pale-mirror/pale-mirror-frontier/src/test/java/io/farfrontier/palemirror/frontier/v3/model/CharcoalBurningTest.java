@@ -92,6 +92,21 @@ class CharcoalBurningTest {
         assertEquals(rules.production().recipes(), refined.production().recipes());
     }
 
+    @Test void r19BakesOnCoalAndLeavesWoodToKindleTheCharcoal() {
+        var before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r18").production();
+        var keeping = FrontierRulesets.installed("frontier-v3-natural-solo-30-r19").production();
+        assertTrue(before.kindling().isEmpty());
+        assertFalse(before.canonicalText().contains("kindling"));
+        assertEquals(before, new ProductionCatalog(keeping.recipes(), keeping.fuels(), keeping.equipment(), keeping.automaticPolicies(), keeping.stockPolicies()));
+        var better = java.util.Set.of("minecraft:charcoal", "minecraft:coal");
+        for (var fuel : keeping.fuels()) assertEquals(!better.contains(fuel.itemKind()), keeping.kindling().contains(fuel.itemKind()), fuel.itemKind());
+        for (var recipe : keeping.recipes()) if (recipe.requiresCombustion()) {
+            var kinds = keeping.fuelsFor(recipe).stream().map(ProductionCatalog.Fuel::itemKind).collect(java.util.stream.Collectors.toSet());
+            if (recipe.product().itemKind().equals("minecraft:charcoal")) assertEquals(before.fuelsFor(recipe), keeping.fuelsFor(recipe));
+            else assertEquals(better, kinds, recipe.id().value());
+        }
+    }
+
     @Test void onlyR13LetsAWoodcutterClearLeavesAndNothingElseChanges() {
         var r12 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r12"); var r13 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r13");
         assertTrue(r12.forestry().clearing().isEmpty());

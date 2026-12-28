@@ -376,12 +376,12 @@ public final class FrontierRulesets {
                 base.execution(), base.production(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().keepingFieldSown()), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
-    /** Rules r19: a field lies under the open sky, and a town reads its own site. */
+    /** Rules r19: a field lies under the open sky, a town reads its own site, and wood is charred before it bakes. */
     public static FrontierRuleset withOpenFields(FrontierRuleset base, String id) {
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(),
                 base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour().choosingWork(base.labour().commonWork().orElseThrow().readingSite()), base.expedition(), base.extraction(),
-                base.execution(), base.production(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().underOpenSky()), base.tools(), base.worldLayout(), base.forestry(),
+                base.execution(), base.production().keepingWoodForCharcoal(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().underOpenSky()), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withCommonWork(FrontierRuleset source, String id) {

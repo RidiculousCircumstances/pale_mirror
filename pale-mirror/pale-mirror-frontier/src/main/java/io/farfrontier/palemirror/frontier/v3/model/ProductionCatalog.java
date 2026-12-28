@@ -5,9 +5,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Ruleset-pinned recipe and fuel properties. No inventories, jobs or machine state. */
+/** Ruleset-pinned recipe and fuel properties. No inventories, jobs or machine state.
+ * Kindling is a poor fuel that may only fire the making of a better one; empty where any fire takes any fuel. */
 public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels, List<ProductionEquipment> equipment,
-                                List<AutomaticPolicy> automaticPolicies, List<StockPolicy> stockPolicies) {
+                                List<AutomaticPolicy> automaticPolicies, List<StockPolicy> stockPolicies, Set<String> kindling) {
+    public ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels, List<ProductionEquipment> equipment,
+            List<AutomaticPolicy> automaticPolicies, List<StockPolicy> stockPolicies) {
+        this(recipes, fuels, equipment, automaticPolicies, stockPolicies, Set.of());
+    }
     /** Institution authorizes a recipe; zero reserve means only actual planned demand. */
     public record StockPolicy(ProductionRecipe.Id recipeId, int outputReserve, int maximumBatches) {
         public StockPolicy {
@@ -42,6 +47,9 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
         equipment = List.copyOf(Objects.requireNonNull(equipment));
         automaticPolicies = List.copyOf(Objects.requireNonNull(automaticPolicies));
         stockPolicies = List.copyOf(Objects.requireNonNull(stockPolicies));
+        kindling = Set.copyOf(Objects.requireNonNull(kindling));
+        if (!fuels.stream().map(Fuel::itemKind).collect(java.util.stream.Collectors.toSet()).containsAll(kindling))
+            throw new IllegalArgumentException("kindling is not a declared fuel");
         if (stockPolicies.size() > 256 || stockPolicies.stream().map(StockPolicy::recipeId).distinct().count() != stockPolicies.size())
             throw new IllegalArgumentException("duplicate attended stock policy");
         for (var policy : stockPolicies) if (recipes.stream().filter(recipe -> recipe.id().equals(policy.recipeId()))
@@ -67,9 +75,30 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
                 () -> new IllegalArgumentException("unregistered production recipe " + id.value()));
     }
     /** Fuels a recipe may be planned and supplied with. A fuel is never burned to make itself:
-     * the plan would need its own product first. */
+     * the plan would need its own product first. Kindling never bakes bread or smelts iron. */
     public List<Fuel> fuelsFor(ProductionRecipe recipe) {
-        return fuels.stream().filter(fuel -> !fuel.itemKind().equals(recipe.product().itemKind())).toList();
+        return fuels.stream().filter(fuel -> !fuel.itemKind().equals(recipe.product().itemKind()) && fires(recipe, fuel.itemKind())).toList();
+    }
+    /** False for kindling under anything but the making of a fuel. */
+    public boolean fires(ProductionRecipe recipe, String fuel) {
+        return !kindling.contains(fuel) || fuels.stream().anyMatch(value -> value.itemKind().equals(recipe.product().itemKind()));
+    }
+    /** Wood that a fire turns into a hotter fuel, and whatever a bench makes of that wood, serves as kindling only.
+     * Burned under an oven a log gives a fifth of the heat of its charcoal, so a town short of coal burned the wood
+     * its coal was to be made of and stayed short. */
+    public ProductionCatalog keepingWoodForCharcoal() {
+        var heat = fuels.stream().collect(java.util.stream.Collectors.toMap(Fuel::itemKind, Fuel::burnTicks));
+        var simple = recipes.stream().filter(recipe -> recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                && recipe.ingredients().size() == 1 && heat.containsKey(recipe.product().itemKind())).toList();
+        var wood = simple.stream().filter(ProductionRecipe::requiresCombustion)
+                .flatMap(recipe -> recipe.ingredients().getFirst().acceptedItems().stream()
+                        .filter(item -> heat.containsKey(item) && heat.get(item) < heat.get(recipe.product().itemKind())))
+                .collect(java.util.stream.Collectors.toSet());
+        var sawn = simple.stream().filter(recipe -> !recipe.requiresCombustion()
+                        && wood.stream().anyMatch(recipe.ingredients().getFirst().acceptedItems()::contains))
+                .map(recipe -> recipe.product().itemKind()).toList();
+        wood.addAll(sawn);
+        return new ProductionCatalog(recipes, fuels, equipment, automaticPolicies, stockPolicies, wood);
     }
     public Fuel requireFuel(String kind) {
         return fuels.stream().filter(fuel -> fuel.itemKind().equals(kind)).findFirst().orElseThrow(
@@ -121,7 +150,8 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
                     .collect(java.util.stream.Collectors.joining(";")))
                 + "|stock:" + stockPolicies.stream().sorted(Comparator.comparing(policy -> policy.recipeId().value()))
                     .map(policy -> policy.recipeId().value() + ":" + policy.outputReserve() + ":" + policy.maximumBatches())
-                    .collect(java.util.stream.Collectors.joining(";"));
+                    .collect(java.util.stream.Collectors.joining(";"))
+                + (kindling.isEmpty() ? "" : "|kindling:" + kindling.stream().sorted().collect(java.util.stream.Collectors.joining(";")));
     }
     /** Exact old balance for installed historical selectors; new heated profiles are explicit. */
     public static ProductionCatalog initial() {
