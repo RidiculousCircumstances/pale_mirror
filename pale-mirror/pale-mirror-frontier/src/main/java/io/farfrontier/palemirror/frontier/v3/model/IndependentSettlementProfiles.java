@@ -31,6 +31,8 @@ public final class IndependentSettlementProfiles {
     private static final String REST_ECONOMY = "-economy-r16";
     /** The same, with natural-solo-30-r17. */
     private static final String NIGHT_ECONOMY = "-economy-r17";
+    /** The same, with natural-solo-30-r18. */
+    private static final String SOWN_ECONOMY = "-economy-r18";
     private static final int STRESS_SETTLEMENT_SURVEY_RADIUS = 176;
     private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
     private record Selection(String world, List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
@@ -54,10 +56,10 @@ public final class IndependentSettlementProfiles {
         }
         // Three settlements in one world, each on its own: no market between them yet. The second place is
         // dry savanna where the crop rules let nothing be sown, so the fourth stands in for it.
-        for (var economy : List.of(CHOICE_ECONOMY, REST_ECONOMY, NIGHT_ECONOMY))
+        for (var economy : List.of(CHOICE_ECONOMY, REST_ECONOMY, NIGHT_ECONOMY, SOWN_ECONOMY))
             result.put(PREFIX + "isolated-3" + economy, new Selection(List.of(0, 2, 3), OptionalInt.empty(), 30, Scenario.ISOLATED));
         // The same rules in a world none of them was tuned on.
-        for (var economy : List.of(CHOICE_ECONOMY, REST_ECONOMY, NIGHT_ECONOMY)) result.put(PREFIX + "seed141-isolated-3" + economy,
+        for (var economy : List.of(CHOICE_ECONOMY, REST_ECONOMY, NIGHT_ECONOMY, SOWN_ECONOMY)) result.put(PREFIX + "seed141-isolated-3" + economy,
                 new Selection("seed141-three", List.of(0, 1, 2), OptionalInt.empty(), 30, Scenario.ISOLATED));
         for (int site = 2; site <= 10; site++) {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
@@ -67,6 +69,7 @@ public final class IndependentSettlementProfiles {
             result.put(PREFIX + "control-" + site + CHOICE_ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + REST_ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + NIGHT_ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
+            result.put(PREFIX + "control-" + site + SOWN_ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "isolated-control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site), 30, Scenario.ISOLATED));
         }
         result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
@@ -152,7 +155,7 @@ public final class IndependentSettlementProfiles {
             opening.forEach((item, quantity) -> stocks.add(new InitialSettlementStock(home, item, quantity)));
         }
         var tools = GrayboxToolProduction.renewableTools(natural, id, stocks);
-        if (id.endsWith(CLEARING_ECONOMY) || id.endsWith(CREW_ECONOMY) || id.endsWith(CHOICE_ECONOMY) || id.endsWith(REST_ECONOMY) || id.endsWith(NIGHT_ECONOMY)) {
+        if (id.endsWith(CLEARING_ECONOMY) || id.endsWith(CREW_ECONOMY) || id.endsWith(CHOICE_ECONOMY) || id.endsWith(REST_ECONOMY) || id.endsWith(NIGHT_ECONOMY) || id.endsWith(SOWN_ECONOMY)) {
             var clearing = FrontierRulesets.withFoliageClearing(
                     FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()), id);
             if (id.endsWith(CLEARING_ECONOMY)) return clearing;
@@ -163,7 +166,9 @@ public final class IndependentSettlementProfiles {
                 chosen = FoundingSupplies.forParty(chosen, id, new SubjectId("settlement:" + home), selection.population());
             if (id.endsWith(CHOICE_ECONOMY)) return chosen;
             var rested = FrontierRulesets.withRest(chosen, id);
-            return id.endsWith(NIGHT_ECONOMY) ? FrontierRulesets.withNightPeople(rested, id) : rested;
+            if (id.endsWith(REST_ECONOMY)) return rested;
+            var night = FrontierRulesets.withNightPeople(rested, id);
+            return id.endsWith(SOWN_ECONOMY) ? FrontierRulesets.withSownFields(night, id) : night;
         }
         return id.endsWith(ECONOMY) ? FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()) : tools;
     }

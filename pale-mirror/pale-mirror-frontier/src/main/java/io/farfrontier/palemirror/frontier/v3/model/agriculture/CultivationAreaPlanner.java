@@ -77,6 +77,11 @@ public final class CultivationAreaPlanner {
             first = ordered.stream().filter(cell -> chosen.contains(cell.position()))
                     .mapToLong(Cell::harvestAfterTicks).min().orElse(Long.MAX_VALUE);
         }
+        boolean used = target != 0 || request.minimumRenewal().compareTo(Rate.ZERO) > 0;
+        if (request.rules().keepsFieldSown() && used) for (var cell : ordered) {
+            if (cell.land() == Land.NEW || cell.harvestAfterTicks() > request.horizonTicks() || !chosen.add(cell.position())) continue;
+            output = Math.addExact(output, cell.yield()); first = Math.min(first, cell.harvestAfterTicks());
+        }
         var reason = stable ? Reason.STABLE : target == 0 && request.minimumRenewal().compareTo(Rate.ZERO) == 0 ? Reason.SAFE_FALLOW
                 : limited ? Reason.DEVELOPMENT_LIMIT : output < target || renewal.compareTo(request.minimumRenewal()) < 0 ? Reason.SUITABLE_LAND_LIMIT
                 : request.domesticRisk() ? Reason.DOMESTIC_RISK : Reason.OUTPUT_TARGET;

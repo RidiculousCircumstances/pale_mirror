@@ -53,6 +53,9 @@ public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture
         return crops.stream().filter(value -> value.kind() == kind).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("crop lacks an admitted field policy: " + kind));
     }
+    public FieldBalance withCultivation(CultivationRules rules) {
+        return new FieldBalance(crops, agriculture, Optional.of(rules), agronomySource, rainfed);
+    }
     public FieldBalance withCrop(CropPolicy crop) {
         var next = new ArrayList<>(crops.stream().filter(value -> value.kind() != crop.kind()).toList());
         next.add(crop); return new FieldBalance(next, agriculture, cultivation, agronomySource, rainfed);

@@ -62,4 +62,23 @@ class CultivationAreaPlannerTest {
         assertEquals(0, tooLate.expectedOutput());
         assertEquals(CultivationAreaPlanner.Reason.SUITABLE_LAND_LIMIT, tooLate.reason());
     }
+    /** A full store once left a third of the field bare, and the harvest failed three days later. */
+    @Test void aFullStoreDoesNotLeaveDevelopedLandBareWhileTheCropIsUsed() {
+        var cells = new ArrayList<CultivationAreaPlanner.Cell>();
+        for (int i = 0; i < 10; i++) cells.add(new CultivationAreaPlanner.Cell(new BlockPosition(i, 64, 0),
+                i < 6 ? CultivationAreaPlanner.Land.PLANTED : CultivationAreaPlanner.Land.RESERVE, 1, 1000, true, false, Rate.of(1, 1000)));
+        cells.add(cell(10, CultivationAreaPlanner.Land.NEW, false, false));
+        var sown = RULES.keepingFieldSown();
+        java.util.function.Function<CultivationRules, Set<BlockPosition>> covered = rules -> planner.plan(new CultivationAreaPlanner.Request(
+                0, 0, 2000, false, false, rules, cells, rules.maximumNewCells(), Rate.of(6, 1000))).sow();
+        assertEquals(6, covered.apply(RULES).size(), "earlier rules sow only what today's stock still lacks");
+        assertEquals(10, covered.apply(sown).size(), "developed land stays sown, new land is not taken without need");
+        assertTrue(planner.plan(new CultivationAreaPlanner.Request(0, 0, 2000, false, true, sown, cells)).sow().isEmpty(),
+                "an unused crop still lets its field rest");
+        assertNotEquals(RULES.canonicalText(), sown.canonicalText());
+    }
+    @Test void onlyTheNewestRulesKeepTheFieldSown() {
+        assertFalse(io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets.installed("frontier-v3-natural-solo-30-r17").fields().cultivation().orElseThrow().keepsFieldSown());
+        assertTrue(io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets.installed("frontier-v3-natural-solo-30-r18").fields().cultivation().orElseThrow().keepsFieldSown());
+    }
 }
