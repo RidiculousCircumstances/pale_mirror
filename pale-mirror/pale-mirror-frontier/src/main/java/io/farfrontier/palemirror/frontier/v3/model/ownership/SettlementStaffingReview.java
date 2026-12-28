@@ -15,7 +15,6 @@ public final class SettlementStaffingReview {
     private SettlementStaffingReview() { }
     public interface Manufacturing {
         List<ExactEquipmentState> equipment();
-        SettlementEconomyState economy();
         List<ResidentProfile> living();
         ClinicalOwnerState clinical();
         Map<Region, SurveyedTerrain> surveys();
@@ -117,7 +116,7 @@ public final class SettlementStaffingReview {
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
                     var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), input.tick());
-                    var accepted = production.manufacturing().economy().production().orElse(null);
+                    var accepted = input.economy().production().orElse(null);
                     var crops = accepted == null ? Map.<ResourceSiteKind,Long>of()
                             : OwnedCropDemand.read(rules, food, accepted.shortfalls(), accepted.supply());
                     var scope = CultivationProductionRequests.staffingScope(input.geometry().bootstrap(), field, production.stock(), production.manufacturing().surveys());

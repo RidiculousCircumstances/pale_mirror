@@ -154,7 +154,6 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
     }
 
     @Override public List<ExactEquipmentState> equipment() { return List.copyOf(tools.values()); }
-    @Override public SettlementEconomyState economy() { return state.economy; }
     @Override public List<ResidentProfile> living() { return state.people; }
     @Override public ClinicalOwnerState clinical() { return clinical; }
     @Override public Map<Region, SurveyedTerrain> surveys() { return Map.of(); }
