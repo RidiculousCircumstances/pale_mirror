@@ -69,7 +69,15 @@ final class FarmsteadPlanner {
             walk += cells * (tile >> 16); left -= cells;
         }
         walk += left * UNKNOWN_LAND;
-        return rules.fieldTrips() * walk / rules.cells() + rules.townTrips() * townWalk(x, z);
+        return rules.fieldTrips() * walk / rules.cells() + rules.townTrips() * townWalk(x, z)
+                + (rules.fieldTrips() + rules.townTrips()) * rules.work().plots().unevenWalk(yard(x, z));
+    }
+    /** The farm's own yard is chosen by the same measure as its fields. */
+    private int[] yard(int x, int z) {
+        var heights = new ArrayList<Integer>();
+        for (int dx = -YARD / 2; dx <= YARD / 2; dx += 2) for (int dz = -YARD / 2; dz <= YARD / 2; dz += 2)
+            terrain.knownSupportYAt(x + dx, z + dz).ifPresent(heights::add);
+        return heights.stream().mapToInt(Integer::intValue).toArray();
     }
     private long townWalk(int x, int z) {
         if (roads.isEmpty()) return Math.abs((long) x - centre.x()) + Math.abs((long) z - centre.z());
