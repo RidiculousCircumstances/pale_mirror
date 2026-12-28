@@ -102,6 +102,9 @@ public final class FieldDevelopmentLand {
             Set<Region> regions,
             KnownBlockReadWitness<NavigationBlockState> blocks, List<FieldDevelopmentCell> cells, SearchObservation observation, boolean redirected) { }
     private static final int MAX_ENTRIES = SimulationCapacity.MAX_SETTLEMENTS * 2, MAX_QUERY_READS = 16_384, MAX_RETAINED_READS = 131_072;
+    /** Which crop places of a chunk stand in the open, kept while nothing near them changes. A survey asks about every
+     * suitable cell of every parcel again after any change of the ground, however far away. */
+    private static final BoundedValueMemo<Object, Map<BlockPosition, Boolean>> LIGHT = BoundedValueMemo.readMostly(2_048);
     private static final Map<Query, Facts> LAND = new LinkedHashMap<>(16, .75f, true);
     private static int retainedReads;
     /** Opaque reachability/suitability result tied to one exact immutable world input. */
@@ -370,6 +373,20 @@ public final class FieldDevelopmentLand {
         private final List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> yards;
         /** Plots kept for trees, which lie away from the farm. */
         private final io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround grove;
+        private final Map<Region, Map<BlockPosition, Boolean>> light = new HashMap<>();
+        /** Everything the answer reads lies in the crop's own column and within a crown of it. */
+        private boolean lit(BlockPosition crop) {
+            var here = new Region(crop.x() >> 4, crop.z() >> 4);
+            var known = light.computeIfAbsent(here, region -> {
+                var near = new HashSet<Region>();
+                for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) near.add(new Region(region.x() + x, region.z() + z));
+                return knowledge.regionalReadVersion(near).map(version -> LIGHT.get(List.of(region, version),
+                        java.util.concurrent.ConcurrentHashMap::new)).orElseGet(HashMap::new);
+            });
+            var answer = known.get(crop);
+            if (answer == null) known.put(crop, answer = state.lit(knowledge, crop));
+            return answer;
+        }
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
@@ -594,7 +611,7 @@ public final class FieldDevelopmentLand {
                         || space.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC ? "PROTECTED"
                     : ResourceFieldCycle.Soil.fromBlock(soil.orElseThrow().block().kind()) == null ? "SOIL_UNSUITABLE"
                     : !FieldDevelopmentCell.open(space.orElseThrow().block(), state.clearsCover()) ? "CROP_SPACE_OCCUPIED"
-                    : !state.lit(knowledge, surface.support().offset(0, 1, 0)) ? "UNDER_TREES" : "SUITABLE";
+                    : !lit(surface.support().offset(0, 1, 0)) ? "UNDER_TREES" : "SUITABLE";
             checks.merge(reason, 1L, Long::sum);
             if (!reason.equals("SUITABLE")) return Optional.empty();
             if (suitableExamples.size() < 16) suitableExamples.add(surface);

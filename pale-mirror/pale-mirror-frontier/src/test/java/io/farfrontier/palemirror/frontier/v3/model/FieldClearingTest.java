@@ -63,6 +63,33 @@ class FieldClearingTest {
         assertFalse(input.lit(around(forest, true, false), forest), "elsewhere the next tree grows on the same place");
         assertTrue(new FieldDevelopmentLand.Input(towns("r18"), state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state)).lit(around(crop, true, true), crop), "earlier rules never looked up");
     }
+    /** Answers about open sky are kept between surveys, but only while the ground near a cell stays as it was. */
+    @Test void aSurveySeesTheWoodThatGrewAndTheWoodThatWent() {
+        var state = towns("r19"); var home = state.bootstrap().settlements().getFirst(); var start = farm(home).anchor();
+        var id = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("test:fields-by-the-farm");
+        var area = new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area(id, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION,
+                new BlockVolume(start.offset(-48, -8, -48), start.offset(48, 8, 48)), Set.of(home.id()));
+        var rights = new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState(0, Map.of(id, area), Map.of());
+        var leaves = overgrown(state.bootstrap()).terrain().surveyedTerrain().orElseThrow().data();
+        var grown = new HashMap<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain>();
+        leaves.tiles().keySet().forEach(region -> grown.put(region, leaves));
+        var trunks = new HashMap<BlockPosition, NavigationCell>();
+        for (var cell : fields(HusbandryGround.of(state.bootstrap()), home)) trunks.put(cell.offset(0, 5, 0),
+                new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState("minecraft:oak_log", Map.of("axis", "y")))));
+        var wood = leaves.worked(trunks, Map.of()); var wooded = new HashMap<>(grown); wooded.replaceAll((region, old) -> wood);
+        var open = shaded(state, rights, home, Map.of());
+        assertEquals(0, open);
+        assertTrue(shaded(state, rights, home, wooded) > 0, "the wood is seen although the open ground was remembered");
+        assertEquals(0, shaded(state, rights, home, grown), "leaves without a trunk are remembered apart from the standing wood");
+        assertEquals(open, shaded(state, rights, home, Map.of()));
+    }
+    private static long shaded(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, Settlement home,
+            Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
+        var checks = FieldDevelopmentLand.survey(new FieldDevelopmentLand.Input(state, state.resourceSites(), rights,
+                LandUseExclusions.columns(state), surveys), home.id(), List.of(), 64).searchObservation().checks();
+        assertTrue(checks.getOrDefault("SUITABLE", 0L) + checks.getOrDefault("UNDER_TREES", 0L) > 0, "nothing was asked about the sky: " + checks);
+        return checks.getOrDefault("UNDER_TREES", 0L);
+    }
     private static KnownBlockGeometry<NavigationBlockState> around(BlockPosition crop, boolean leaves, boolean trunk) {
         return at -> Optional.of(new KnownBlockGeometry.Sample<>(leaves && at.equals(crop.offset(0, 5, 0))
                 ? new NavigationBlockState("minecraft:oak_leaves", Map.of("distance", "2", "persistent", "false", "waterlogged", "false"))
