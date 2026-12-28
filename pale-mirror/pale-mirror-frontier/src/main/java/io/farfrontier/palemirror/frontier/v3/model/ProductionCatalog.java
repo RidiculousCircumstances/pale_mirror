@@ -162,7 +162,7 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
                 + "|stock:" + stockPolicies.stream().sorted(Comparator.comparing(policy -> policy.recipeId().value()))
                     .map(policy -> policy.recipeId().value() + ":" + policy.outputReserve() + ":" + policy.maximumBatches())
                     .collect(java.util.stream.Collectors.joining(";"))
-                + (kindling.isEmpty() ? "" : "|kindling:" + kindling.stream().sorted().collect(java.util.stream.Collectors.joining(";")));
+                + (kindling.isEmpty() ? "" : "|kindlingByLabour:" + kindling.stream().sorted().collect(java.util.stream.Collectors.joining(";")));
     }
     /** Exact old balance for installed historical selectors; new heated profiles are explicit. */
     public static ProductionCatalog initial() {
