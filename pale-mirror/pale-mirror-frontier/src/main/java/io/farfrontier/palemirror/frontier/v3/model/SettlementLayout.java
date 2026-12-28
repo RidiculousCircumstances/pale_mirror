@@ -42,7 +42,7 @@ public record SettlementLayout(
         paving = Collections.unmodifiableSet(new LinkedHashSet<>(paving));
         extensionFronts = List.copyOf(extensionFronts);
         if (revision < 1
-                || !Set.of("crossroads", "spine", "courtyards").contains(scheme)
+                || !Set.of("crossroads", "spine", "courtyards", "village").contains(scheme)
                 || plots.isEmpty()
                 || plots.size() > MAX_PLOTS
                 || paving.isEmpty()

@@ -86,9 +86,10 @@ class FrontierV3NaturalGenesisTest {
                 FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38"));
         var before=Map.of(new BlockPosition(-17,63,9),new BlockExtraction.Block("minecraft:oak_log",Map.of("axis","y")),
                 new BlockPosition(16,64,-1),new BlockExtraction.Block("minecraft:air",Map.of()));
-        var original=new FrontierV3NaturalGenesis.Manifest(bootstrap,before);
+        var works=Map.of(new BlockPosition(16,64,-1),new BlockExtraction.Block("minecraft:grass_block",Map.of("snowy","false")));
+        var original=new FrontierV3NaturalGenesis.Manifest(bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty(),before,works);
         var bytes=FrontierV3NaturalGenesis.encode(original);var restored=FrontierV3NaturalGenesis.decode(bytes);
-        assertEquals(bootstrap,restored.bootstrap());assertEquals(before,restored.before());
+        assertEquals(bootstrap,restored.bootstrap());assertEquals(before,restored.before());assertEquals(works,restored.works());
         assertArrayEquals(bytes,FrontierV3NaturalGenesis.encode(restored));
         // A valid envelope cannot re-admit the retired aggregate manifest format.
         var oldFormat = bytes.clone(); java.nio.ByteBuffer.wrap(oldFormat).putInt(2);

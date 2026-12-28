@@ -151,6 +151,63 @@ public final class SurveyedTerrain {
         }
         public SurveyedTerrain build() { return new SurveyedTerrain(minY,maxY,List.copyOf(cells.keySet()),List.copyOf(climates.keySet()),tiles); }
     }
+    /** The same land after declared earthworks: exact new cells, and the new outdoor ground of each changed column.
+     * Everything not named keeps its observed fact; unknown depth stays unknown. */
+    public SurveyedTerrain worked(Map<BlockPosition,NavigationCell> works,Map<TerrainColumn,Integer> grounds) {
+        if(works.isEmpty() && grounds.isEmpty())return this;
+        var ids=new LinkedHashMap<NavigationCell,Short>();for(var cell:palette)ids.put(cell,(short)ids.size());
+        var byTile=new HashMap<Region,Map<Integer,TreeMap<Integer,Short>>>();
+        works.entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparingInt(BlockPosition::x)
+                .thenComparingInt(BlockPosition::z).thenComparingInt(BlockPosition::y))).forEach(entry->{
+            var p=entry.getKey();
+            if(cellAt(p).isEmpty())throw new IllegalArgumentException("earthwork needs an observed cell at "+p);
+            if(!ids.containsKey(entry.getValue())) {
+                if(ids.size()==MAX_PALETTE)throw new IllegalArgumentException("terrain palette limit exceeded");
+                ids.put(entry.getValue(),(short)ids.size());
+            }
+            byTile.computeIfAbsent(new Region(p.x()>>4,p.z()>>4),ignored->new HashMap<>())
+                    .computeIfAbsent(column(p.x(),p.z()),ignored->new TreeMap<>()).put(p.y(),ids.get(entry.getValue()));
+        });
+        grounds.keySet().forEach(c->byTile.computeIfAbsent(new Region(c.x()>>4,c.z()>>4),ignored->new HashMap<>()));
+        var next=new HashMap<>(tiles);
+        for(var entry:byTile.entrySet()) {
+            var tile=tiles.get(entry.getKey());if(tile==null)throw new IllegalArgumentException("earthwork outside the survey");
+            var starts=new int[COLUMNS_PER_TILE+1];var ends=new it.unimi.dsi.fastutil.shorts.ShortArrayList();
+            var cells=new it.unimi.dsi.fastutil.shorts.ShortArrayList();var ground=tile.ground();
+            for(int c=0;c<COLUMNS_PER_TILE;c++) {
+                starts[c]=ends.size();var changed=entry.getValue().getOrDefault(c,new TreeMap<>());int y=tile.minY;
+                for(int i=tile.starts[c];i<tile.starts[c+1];i++) {
+                    for(var work:changed.subMap(y,true,(int)tile.ends[i],false).entrySet()) {
+                        if(work.getKey()>y)run(starts[c],ends,cells,work.getKey(),tile.cells[i]);
+                        y=work.getKey()+1;run(starts[c],ends,cells,y,work.getValue());
+                    }
+                    if(y<tile.ends[i])run(starts[c],ends,cells,tile.ends[i],tile.cells[i]);
+                    y=tile.ends[i];
+                }
+            }
+            starts[COLUMNS_PER_TILE]=ends.size();
+            grounds.forEach((c,y)->{if((c.x()>>4)==entry.getKey().x() && (c.z()>>4)==entry.getKey().z())ground[column(c.x(),c.z())]=y.shortValue();});
+            next.put(entry.getKey(),new Tile(tile.minY,tile.maxY,starts,ends.toShortArray(),cells.toShortArray(),ground,tile.climate()));
+        }
+        return new SurveyedTerrain(minY,maxY,List.copyOf(ids.keySet()),climates,next);
+    }
+    private static void run(int start,it.unimi.dsi.fastutil.shorts.ShortArrayList ends,it.unimi.dsi.fastutil.shorts.ShortArrayList cells,int end,short cell) {
+        if(ends.size()>start && cells.getShort(cells.size()-1)==cell)ends.set(ends.size()-1,(short)end);
+        else {ends.add((short)end);cells.add(cell);}
+    }
+    /** Cells that differ from an earlier survey of the same tiles, as they are here. */
+    public Map<BlockPosition,NavigationCell> worksSince(SurveyedTerrain before) {
+        if(!tiles.keySet().equals(before.tiles.keySet()))throw new IllegalArgumentException("earthworks compare surveys of the same land");
+        var result=new HashMap<BlockPosition,NavigationCell>();
+        for(var region:tiles.keySet()) {
+            var tile=tiles.get(region);if(tile==before.tiles.get(region))continue;
+            for(int c=0;c<COLUMNS_PER_TILE;c++)for(int y=tile.minY;y<tile.maxY;y++) {
+                var p=new BlockPosition(region.x()*16+c/16,y,region.z()*16+c%16);var now=cellAt(p);
+                if(!now.equals(before.cellAt(p)))result.put(p,now.orElseThrow());
+            }
+        }
+        return Map.copyOf(result);
+    }
     public int minY() { return minY; }
     public int maxY() { return maxY; }
     public List<NavigationCell> palette() { return palette; }

@@ -79,7 +79,12 @@ final class SettlementPackage {
         sealed.image.forest().regions().forEach((region, trees) -> {
             var standing = new HashMap<>(trees);
             standing.values().removeIf(tree -> java.util.stream.IntStream.range(0, tree.declaration().logs().size())
-                    .anyMatch(log -> built.contains(tree.declaration().logs().position(tree.declaration().origin(), log))));
+                    .anyMatch(log -> {
+                        var at = tree.declaration().logs().position(tree.declaration().origin(), log);
+                        // A tree also falls where the new town moved the ground under it.
+                        return built.contains(at) || founded.terrain().surveyedTerrain().orElseThrow().cellAt(at).flatMap(cell -> cell.observedState())
+                                .filter(state -> state.kind().equals(tree.declaration().logs().block(log).kind())).isEmpty();
+                    }));
             if (!standing.isEmpty()) regions.put(region, standing);
         });
         var state = new SettlementFoundation(new FrontierGenesisCodec.Image(founded, new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState(regions)));

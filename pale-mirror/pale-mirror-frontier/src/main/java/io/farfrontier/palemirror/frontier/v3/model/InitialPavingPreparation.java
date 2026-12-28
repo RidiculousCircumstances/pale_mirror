@@ -52,7 +52,7 @@ public final class InitialPavingPreparation {
     public static Set<BlockPosition> clearance(TerrainSurfacePlan terrain,Settlement home) {
         return SETTLEMENTS.get(List.of(terrain,home),0,()->clearance(terrain,home.layout().paving(),home.structures()));
     }
-    private static Set<BlockPosition> clearTree(TerrainSurfacePlan terrain,BlockPosition seed,Set<BlockPosition> result) {
+    static Set<BlockPosition> clearTree(TerrainSurfacePlan terrain,BlockPosition seed,Set<BlockPosition> result) {
         var facts=terrain.surveyedTerrain().orElseThrow();var logs=new LinkedHashSet<BlockPosition>();
         var queue=new ArrayDeque<BlockPosition>();logs.add(seed);queue.add(seed);
         while(!queue.isEmpty()) {

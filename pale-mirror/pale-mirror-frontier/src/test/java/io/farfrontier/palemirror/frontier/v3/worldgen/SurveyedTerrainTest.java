@@ -37,6 +37,20 @@ class SurveyedTerrainTest {
         assertTrue(source.cellAt(new BlockPosition(-1,-5,0)).isEmpty());
         assertTrue(source.cellAt(new BlockPosition(0,2,0)).isEmpty());
     }
+    @Test void earthworksChangeOnlyTheNamedCellsAndCanBeReadBackAsADifference() {
+        var source=terrain();var dirt=fact("minecraft:dirt",NavigationShape.FULL,true);
+        // A cut of one column to height 5 and a fill of its neighbour to height 8, over the same cave.
+        var works=Map.of(new BlockPosition(-1,6,0),PALETTE.get(1),new BlockPosition(-2,7,0),dirt,new BlockPosition(-2,8,0),PALETTE.get(0));
+        var worked=source.worked(works,Map.of(new TerrainColumn(-1,0),5,new TerrainColumn(-2,0),8));
+        assertEquals(5,worked.groundAt(-1,0).orElseThrow());assertEquals(8,worked.groundAt(-2,0).orElseThrow());assertEquals(6,worked.groundAt(-3,0).orElseThrow());
+        for(int x=-16;x<0;x++)for(int z=0;z<16;z++)for(int y=-4;y<12;y++) {
+            var p=new BlockPosition(x,y,z);
+            assertEquals(works.containsKey(p)?Optional.of(works.get(p)):source.cellAt(p),worked.cellAt(p),p.toString());
+        }
+        assertEquals(works,worked.worksSince(source));assertTrue(source.worksSince(source).isEmpty());
+        assertEquals(worked,SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(worked)));
+        assertThrows(IllegalArgumentException.class,()->source.worked(Map.of(new BlockPosition(0,2,0),dirt),Map.of()));
+    }
     @Test void assemblyRemapsPalettesWithoutLosingCavesUnknownsOrClimateAndRejectsOverlap() {
         var source=terrain();var original=tile();var reverse=List.of(PALETTE.get(1),PALETTE.get(0),PALETTE.get(2));
         var remapped=original.cells();for(int n=0;n<remapped.length;n++)remapped[n]=(short)(1-remapped[n]);

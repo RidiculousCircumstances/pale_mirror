@@ -10,7 +10,9 @@ import java.util.*;
 public record WorldTerrainSurvey(Producer producer, WorldId worldId, long seed,
                                 String generationSha256, SurveyedTerrain data) {
     public enum Producer {
-        NATIVE_GENERATOR(1);
+        NATIVE_GENERATOR(1),
+        /** The generated land with the declared earthworks of its towns. */
+        PREPARED_FOR_TOWNS(2);
         private final int tag;
         Producer(int tag) { this.tag=tag; }
         public int wireTag() { return tag; }
@@ -25,6 +27,9 @@ public record WorldTerrainSurvey(Producer producer, WorldId worldId, long seed,
     }
     public void requireWorld(WorldId world,long actualSeed) {
         if(!worldId.equals(world) || seed!=actualSeed)throw new IllegalArgumentException("terrain survey belongs to a different world/seed");
+    }
+    public WorldTerrainSurvey prepared(SurveyedTerrain worked) {
+        return new WorldTerrainSurvey(Producer.PREPARED_FOR_TOWNS,worldId,seed,generationSha256,worked);
     }
     public OptionalInt groundAt(int x,int z) { return data.groundAt(x,z); }
     public Optional<NavigationCell> cellAt(BlockPosition position) { return data.cellAt(position); }

@@ -20,7 +20,7 @@ final class FarmsteadPlanner {
         /** Two farmers in every nine residents come and go, eat in town, and a few loads leave daily. */
         private long townTrips() { return Math.max(1, residents * 2L / 3); }
     }
-    private record Tile(int x, int z, int cells) { }
+    private record Tile(int x, int z, int cells, long uneven) { }
     private record Place(TerrainColumn column, long cost) { }
     private static final int STEP = 8, YARD = 16, UNKNOWN_LAND = 512;
 
@@ -29,11 +29,14 @@ final class FarmsteadPlanner {
     private final BlockPosition centre;
     private final Rules rules;
     private final SettlementTerritory town;
+    /** Street cells beyond the last yards of a village. Its farm stands by the road out of town, not behind the hall. */
+    private final List<TerrainColumn> roads;
     private Map<TerrainColumn, TerrainColumn> trails;
 
-    FarmsteadPlanner(SettlementLayoutTerrain terrain, Collection<BuildingVolume> plots, BlockPosition centre, Rules rules) {
+    FarmsteadPlanner(SettlementLayoutTerrain terrain, Collection<BuildingVolume> plots, BlockPosition centre, Rules rules, List<TerrainColumn> main) {
         this.terrain = terrain; this.plots = List.copyOf(plots); this.centre = centre; this.rules = rules;
         town = SettlementTerritory.around(plots, rules.work().townMargin());
+        roads = main.stream().filter(at -> !town.contains(at.x(), at.z())).toList();
     }
     boolean outside(BuildingVolume parcel) {
         return parcel.max().x() <= town.minX() || parcel.min().x() > town.maxX() || parcel.max().z() <= town.minZ() || parcel.min().z() > town.maxZ();
@@ -41,12 +44,13 @@ final class FarmsteadPlanner {
     /** Best places first. Whether a building fits there is asked by the layout, only until one does. */
     List<TerrainColumn> places() {
         int reach = rules.work().farmReach(), side = rules.work().plots().side(), pitch = side + rules.work().plots().passage();
-        var counts = new HashMap<TerrainColumn, Integer>();
+        var grounds = new HashMap<TerrainColumn, List<Integer>>();
         for (int x = centre.x() - reach; x <= centre.x() + reach; x++) for (int z = centre.z() - reach; z <= centre.z() + reach; z++)
             if (!town.contains(x, z) && !rules.work().plots().passage(x, z) && terrain.arable(x, z, rules.rainfed()))
-                counts.merge(new TerrainColumn(Math.floorDiv(x, pitch), Math.floorDiv(z, pitch)), 1, Integer::sum);
-        var tiles = counts.entrySet().stream().filter(entry -> 1000L * entry.getValue() >= (long) rules.work().plots().usablePermille() * side * side)
-                .map(entry -> new Tile(entry.getKey().x() * pitch + side / 2, entry.getKey().z() * pitch + side / 2, entry.getValue()))
+                grounds.computeIfAbsent(new TerrainColumn(Math.floorDiv(x, pitch), Math.floorDiv(z, pitch)), key -> new ArrayList<>()).add(terrain.supportYAt(x, z));
+        var tiles = grounds.entrySet().stream().filter(entry -> 1000L * entry.getValue().size() >= (long) rules.work().plots().usablePermille() * side * side)
+                .map(entry -> new Tile(entry.getKey().x() * pitch + side / 2, entry.getKey().z() * pitch + side / 2, entry.getValue().size(),
+                        rules.work().plots().unevenWalk(entry.getValue().stream().mapToInt(Integer::intValue).toArray())))
                 .sorted(Comparator.comparingInt(Tile::x).thenComparingInt(Tile::z)).toList();
         var result = new ArrayList<Place>();
         for (int x = centre.x() - reach; x <= centre.x() + reach; x += STEP) for (int z = centre.z() - reach; z <= centre.z() + reach; z += STEP)
@@ -55,9 +59,9 @@ final class FarmsteadPlanner {
                 .thenComparingInt(place -> place.column().z())).map(Place::column).toList();
     }
     private long cost(List<Tile> tiles, int x, int z) {
-        // Distance and size of a tile share one sortable number.
+        // Distance and size of a tile share one sortable number. Uneven land counts as farther land.
         var near = tiles.stream().filter(tile -> Math.max(Math.abs(tile.x() - x), Math.abs(tile.z() - z)) > YARD)
-                .mapToLong(tile -> (Math.abs((long) tile.x() - x) + Math.abs((long) tile.z() - z)) << 16 | tile.cells()).sorted().toArray();
+                .mapToLong(tile -> (Math.abs((long) tile.x() - x) + Math.abs((long) tile.z() - z) + tile.uneven()) << 16 | tile.cells()).sorted().toArray();
         long left = rules.cells(), walk = 0;
         for (long tile : near) {
             if (left == 0) break;
@@ -65,7 +69,12 @@ final class FarmsteadPlanner {
             walk += cells * (tile >> 16); left -= cells;
         }
         walk += left * UNKNOWN_LAND;
-        return rules.fieldTrips() * walk / rules.cells() + rules.townTrips() * (Math.abs((long) x - centre.x()) + Math.abs((long) z - centre.z()));
+        return rules.fieldTrips() * walk / rules.cells() + rules.townTrips() * townWalk(x, z);
+    }
+    private long townWalk(int x, int z) {
+        if (roads.isEmpty()) return Math.abs((long) x - centre.x()) + Math.abs((long) z - centre.z());
+        return roads.stream().mapToLong(at -> Math.abs((long) x - at.x()) + Math.abs((long) z - at.z())
+                + Math.abs((long) at.x() - centre.x()) + Math.abs((long) at.z() - centre.z())).min().orElseThrow();
     }
     /** Ground cells of the shortest track from a farm door to the streets, the street cell included. */
     Optional<List<BlockPosition>> trail(BlockPosition door, Set<BlockPosition> streets) {

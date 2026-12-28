@@ -21,7 +21,8 @@ final class StoppedGenesis {
                 .equals(HexFormat.of().formatHex(raw, raw.length - 32, raw.length)))
             throw new IllegalArgumentException("unverified terrain receipt");
         try (var input = new DataInputStream(new ByteArrayInputStream(raw, 0, raw.length - 32))) {
-            if (input.readInt() != 3) throw new IllegalArgumentException("unsupported natural genesis manifest");
+            int format = input.readInt();
+            if (format != 3 && format != 4) throw new IllegalArgumentException("unsupported natural genesis manifest");
             int size = input.readInt();
             if (size < 1 || size > input.available()) throw new IOException("invalid genesis payload");
             var initial = FrontierGenesisCodec.decode(input.readNBytes(size));

@@ -148,7 +148,7 @@ public final class SettlementLayoutPlanner {
                 requests.stream().filter(value -> value.function() == StructureKind.FARM)).toList();
         for (var request : requests) {
             if (farmstead.isPresent() && request.function() == StructureKind.FARM
-                    && placeFarm(request, settlementId, center, terrain, world, farmstead.orElseThrow(), buildings, plots, road)) continue;
+                    && placeFarm(request, settlementId, center, terrain, world, farmstead.orElseThrow(), buildings, plots, road, Optional.empty(), List.of())) continue;
             SettlementStructure chosen = null;
             SurfaceAnchor access = null;
             BuildingVolume parcel = null;
@@ -247,14 +247,59 @@ public final class SettlementLayoutPlanner {
                 terrain);
     }
 
+    /** Admits a composed village on its prepared ground: the same frontage, paving and building checks as any layout. */
+    static Result village(SubjectId settlementId, BuildingStyleId style, VillageFounding.Site site, TerrainSurfacePlan prepared, WorldBounds world,
+            List<Request> requests, FarmsteadPlanner.Rules farmstead, Optional<SettlementStructure> farm) {
+        var terrain = SettlementLayoutTerrain.observed(prepared);
+        var road = new LinkedHashSet<BlockPosition>();
+        for (var at : site.streets()) {
+            var support = support(terrain, at);
+            if (!world.contains(support)) throw new IllegalArgumentException("village street outside world");
+            road.add(support);
+        }
+        var centre = support(terrain, site.centre());
+        road.retainAll(new SettlementPavingGeometry(terrain, world, List.of(), road).component(centre));
+        var fronts = new LinkedHashSet<SurfaceAnchor>();
+        for (var way : List.of(site.main(), site.main().reversed()))
+            way.stream().map(at -> support(terrain, at)).filter(road::contains).findFirst().map(SurfaceAnchor::new).ifPresent(fronts::add);
+        if (fronts.isEmpty()) throw new IllegalArgumentException("village has no connected departure front");
+        var buildings = new ArrayList<SettlementStructure>(); var plots = new LinkedHashMap<SettlementLayout.PlotId, SettlementLayout.Plot>();
+        for (var place : site.places()) {
+            var request = requests.get(place.request()); var def = BuildingCatalog.standard().require(request.content(), request.function());
+            var anchor = BuildingSitePlanner.knownAnchor(terrain.survey(), def, place.anchor().x(), place.anchor().z(), place.facing())
+                    .orElseThrow(() -> new IllegalArgumentException("village yard has unknown ground"));
+            var building = new SettlementStructure(request.buildingId(), settlementId, request.function(), anchor, place.facing(), request.content());
+            var bounds = building.placement().volume(def.parcel()); var street = new SurfaceAnchor(support(terrain, place.access()));
+            if (!world.contains(bounds.min()) || !world.contains(bounds.max().offset(-1, 0, -1))) throw new IllegalArgumentException("village yard outside world");
+            terrain.site(building); // names the reason when the ground does not take the building
+            var frontage = frontageCells(building, street, terrain);
+            buildings.add(building);
+            var checked = new LinkedHashSet<BlockPosition>();
+            for (var point : frontage) addConnector(checked, buildings, building, point);
+            var proposal = new LinkedHashSet<>(road); proposal.addAll(frontage);
+            if (!road.contains(street.support()) || !new SettlementPavingGeometry(terrain, world, buildings, proposal).joins(frontage, road))
+                throw new IllegalArgumentException("no walkable way from the street to " + request.buildingId());
+            var id = new SettlementLayout.PlotId("plot:" + request.buildingId().value().replace(':', '-'));
+            plots.put(id, new SettlementLayout.Plot(id, request.buildingId(), bounds, street));
+            road.addAll(frontage);
+        }
+        for (var request : requests) if (request.function() == StructureKind.FARM
+                && !placeFarm(request, settlementId, centre, terrain, world, farmstead, buildings, plots, road, farm, site.main()))
+            throw new IllegalArgumentException("no place for the farm of a village");
+        return connect(new Result(buildings, new SettlementLayout(settlementId, 1, "village", style, plots, road, List.copyOf(fronts))), terrain);
+    }
+    private static BlockPosition support(SettlementLayoutTerrain terrain, TerrainColumn at) {
+        return new BlockPosition(at.x(), terrain.supportYAt(at.x(), at.z()), at.z());
+    }
+
     /** Take the cheapest place where the building fits and a walkable track joins its door to the streets. */
     private static boolean placeFarm(Request request, SubjectId settlementId, BlockPosition center, SettlementLayoutTerrain terrain, WorldBounds world,
-            FarmsteadPlanner.Rules rules, List<SettlementStructure> buildings, Map<SettlementLayout.PlotId, SettlementLayout.Plot> plots, Set<BlockPosition> road) {
-        var planner = new FarmsteadPlanner(terrain, plots.values().stream().map(SettlementLayout.Plot::bounds).toList(), center, rules);
+            FarmsteadPlanner.Rules rules, List<SettlementStructure> buildings, Map<SettlementLayout.PlotId, SettlementLayout.Plot> plots, Set<BlockPosition> road, Optional<SettlementStructure> chosen, List<TerrainColumn> main) {
+        var planner = new FarmsteadPlanner(terrain, plots.values().stream().map(SettlementLayout.Plot::bounds).toList(), center, rules, main);
         var def = BuildingCatalog.standard().require(request.content(), request.function());
         var streets = Set.copyOf(road);
-        for (var place : planner.places()) {
-            var facings = Arrays.stream(FacilityFacing.values()).sorted(Comparator.comparingInt((FacilityFacing facing) ->
+        for (var place : chosen.map(farm -> List.of(new TerrainColumn(farm.anchor().x(), farm.anchor().z()))).orElseGet(planner::places)) {
+            var facings = chosen.isPresent() ? List.of(chosen.orElseThrow().facing()) : Arrays.stream(FacilityFacing.values()).sorted(Comparator.comparingInt((FacilityFacing facing) ->
                     facing.x() * (place.x() - center.x()) + facing.z() * (place.z() - center.z())).thenComparing(Comparator.naturalOrder())).toList();
             for (var facing : facings) {
                 var anchor = BuildingSitePlanner.knownAnchor(terrain.survey(), def, place.x(), place.z(), facing);

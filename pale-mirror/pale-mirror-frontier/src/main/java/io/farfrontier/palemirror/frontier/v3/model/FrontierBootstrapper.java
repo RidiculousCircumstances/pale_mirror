@@ -45,9 +45,19 @@ public final class FrontierBootstrapper {
         });
         var admittedTerrain=terrain.withPreparation(ruleset.genesis().sitePreparation());
         List<Settlement> settlements = new ArrayList<>(ruleset.worldLayout().settlements().size());
+        if(layouts.isEmpty() && villages(ruleset,admittedTerrain)) {
+            // Every village prepares its own ground first; the world then opens on that one land.
+            var founded=new java.util.HashMap<SubjectId,SettlementLayoutPlanner.Result>();
+            for(int index=0;index<ruleset.worldLayout().settlements().size();index++) {
+                var village=village(seed,index,ruleset,admittedTerrain);
+                admittedTerrain=village.terrain();founded.put(village.plan().layout().settlementId(),village.plan());
+            }
+            layouts=java.util.Optional.of(java.util.Map.copyOf(founded));
+        }
+        var retained=layouts;
         for (int index = 0; index < ruleset.worldLayout().settlements().size(); index++) {
             var id=new SubjectId("settlement:"+(index+1));
-            settlements.add(settlement(seed,index,ruleset,admittedTerrain,layouts.map(values->java.util.Objects.requireNonNull(values.get(id),"missing retained settlement layout"))));
+            settlements.add(settlement(seed,index,ruleset,admittedTerrain,retained.map(values->java.util.Objects.requireNonNull(values.get(id),"missing retained settlement layout"))));
         }
         // Hive execution is deliberately absent from this fork's resident-only slice.
         return new FrontierBootstrap(worldId, seed, ruleset.worldLayout().bounds(), settlements,
@@ -93,7 +103,23 @@ public final class FrontierBootstrapper {
 
     /** Same layout and resident-ingress admission as fresh bootstrap, without committing a world. */
     public static Settlement settlement(long seed,int index,FrontierRuleset ruleset,TerrainSurfacePlan terrain) {
-        return settlement(seed,index,ruleset,terrain.withPreparation(ruleset.genesis().sitePreparation()),java.util.Optional.empty());
+        var admitted=terrain.withPreparation(ruleset.genesis().sitePreparation());
+        if(villages(ruleset,admitted)) {
+            var village=village(seed,index,ruleset,admitted);
+            return settlement(seed,index,ruleset,village.terrain(),java.util.Optional.of(village.plan()));
+        }
+        return settlement(seed,index,ruleset,admitted,java.util.Optional.empty());
+    }
+    private static boolean villages(FrontierRuleset ruleset,TerrainSurfacePlan terrain) {
+        return terrain.surveyedTerrain().isPresent() && ruleset.labour().commonWork().filter(io.farfrontier.palemirror.frontier.v3.model.work.WorkRules::village).isPresent();
+    }
+    private static VillageFounding.Founded village(long seed,int index,FrontierRuleset ruleset,TerrainSurfacePlan terrain) {
+        var id=new SubjectId("settlement:"+(index+1));var at=ruleset.worldLayout().settlements().get(index);
+        var style=ruleset.worldLayout().settlementStyles().getOrDefault(id,SettlementLayoutRules.standard().styleFor(id));
+        var program=settlementProgram(seed,index,ruleset,style);
+        return VillageFounding.found(seed,id,style,new TerrainColumn(at.x(),at.z()),terrain,ruleset.worldLayout().bounds(),program.requests(),
+                IndependentSettlementProfiles.declarationHome(ruleset,id),
+                new FarmsteadPlanner.Rules(ruleset.labour().commonWork().orElseThrow(),program.residents(),ruleset.fields().rainfed()));
     }
 
     private static Settlement settlement(long seed, int index, FrontierRuleset ruleset, TerrainSurfacePlan terrain, java.util.Optional<SettlementLayoutPlanner.Result> retained) {

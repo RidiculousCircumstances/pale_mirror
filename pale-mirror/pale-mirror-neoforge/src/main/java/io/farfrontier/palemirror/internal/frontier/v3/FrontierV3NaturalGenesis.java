@@ -22,10 +22,12 @@ import java.util.*;
 /** Pre-runtime natural genesis. Its durable preimages authorize initial fabric exactly once.
  * It neither advances the economy nor changes a recovered settlement. */
 final class FrontierV3NaturalGenesis {
-    private static final int FORMAT=3, MAX_BYTES=192*1024*1024, MAX_CELLS=1_000_000;
+    private static final int FORMAT=4, WITHOUT_WORKS=3, MAX_BYTES=192*1024*1024, MAX_CELLS=1_000_000;
     private static final String PROVIDER="pale_mirror:natural_structures_v1";
     record Manifest(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState forest,
-                    Map<BlockPosition,BlockExtraction.Block> before) {
+                    Map<BlockPosition,BlockExtraction.Block> before,Map<BlockPosition,BlockExtraction.Block> works) {
+        Manifest(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState forest,
+                Map<BlockPosition,BlockExtraction.Block> before) {this(bootstrap,forest,before,Map.of());}
         Manifest(FrontierBootstrap bootstrap,Map<BlockPosition,BlockExtraction.Block> before) {
             this(bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty(),before);
         }
@@ -109,20 +111,26 @@ final class FrontierV3NaturalGenesis {
                 // Inter-settlement reachability belongs to each admitted journey, not world genesis.
                 // Survey corridors provide knowledge; they promise neither roads nor shipments.
                 var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
-                if(cells.size()>MAX_CELLS)throw new IllegalStateException("natural initial fabric budget exceeded");
+                // The town stands on ground prepared for it. That ground is written first, where no building or street covers it.
+                var works=new HashMap<BlockPosition,BlockExtraction.Block>();
+                bootstrap.terrain().surveyedTerrain().orElseThrow().data().worksSince(survey.data()).forEach((p,cell)-> {
+                    var state=cell.observedState().orElseThrow();
+                    if(!cells.containsKey(p))works.put(p,new BlockExtraction.Block(state.kind(),state.properties()));
+                });
+                if(cells.size()+works.size()>MAX_CELLS)throw new IllegalStateException("natural initial fabric budget exceeded");
                 var before=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
-                var fabric=byChunk(cells);
+                var touched=new HashSet<>(cells.keySet());touched.addAll(works.keySet());var fabric=chunks(touched);
                 FrontierV3GenesisChunkWindow.visit(level,List.copyOf(fabric.keySet()),"fabric-preimage",region->{
-                    for(var pos:fabric.get(region).keySet()) {
-                        var p=new BlockPosition(pos.getX(),pos.getY(),pos.getZ());
+                    for(var p:fabric.get(region)) {
+                        var pos=position(p);
                         if(!survey.tiles().containsKey(region))throw new IllegalStateException("fabric escapes surveyed geography at "+p);
                         var current=level.getBlockState(pos);
                         if(current.hasBlockEntity())throw new IllegalStateException("initial fabric overlaps native block entity at "+p);
                         before.put(p,FrontierV3MinecraftBlockExtraction.describe(current));
                     }
                 });
-                var forest=FrontierV3NaturalForestGenesis.capture(level,bootstrap,cells.keySet());
-                manifest=new Manifest(bootstrap,forest,Map.copyOf(before));bytes=encode(manifest);
+                var forest=FrontierV3NaturalForestGenesis.capture(level,bootstrap,touched);
+                manifest=new Manifest(bootstrap,forest,Map.copyOf(before),Map.copyOf(works));bytes=encode(manifest);
                 Files.createDirectories(root);writeAtomic(manifestFile,bytes);
                 PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS prepared chunks={} cells={} bytes={} elapsedMillis={} terrain={}",
                         areas.size(),cells.size(),bytes.length,(System.nanoTime()-started)/1_000_000,survey.data().sha256());
@@ -191,7 +199,8 @@ final class FrontierV3NaturalGenesis {
     }
     private static void apply(ServerLevel level,Manifest manifest) {
         var bootstrap=manifest.bootstrap();var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
-        if(!cells.keySet().equals(manifest.before().keySet()))throw new IllegalStateException("natural genesis preimage coverage changed");
+        var works=manifest.works();var touched=new HashSet<>(cells.keySet());touched.addAll(works.keySet());
+        if(!touched.equals(manifest.before().keySet()) || works.keySet().stream().anyMatch(cells::containsKey))throw new IllegalStateException("natural genesis preimage coverage changed");
         var byChunk=byChunk(cells);var regions=List.copyOf(byChunk.keySet());
         // Validate the complete intent before the first mutation; partial restart accepts only exact pre/postimages.
         FrontierV3GenesisChunkWindow.visit(level,regions,"fabric-preflight",region->{
@@ -207,11 +216,25 @@ final class FrontierV3NaturalGenesis {
                 requireReceipt(actual,expected);
             }
         });
+        var ground=chunks(works.keySet());
+        FrontierV3GenesisChunkWindow.visit(level,List.copyOf(ground.keySet()),"ground-preflight",region->{
+            for(var p:ground.get(region)) {
+                var pos=position(p);requirePreimage(pos,level.getBlockState(pos),worked(works.get(p)),manifest.before().get(p));
+            }
+        });
+        // Top down: no plant is left standing over moved soil, and no sand hangs before its bed is laid.
+        FrontierV3GenesisChunkWindow.visit(level,List.copyOf(ground.keySet()),"ground-apply",region->{
+            for(var p:ground.get(region).reversed())applyBlock(level,position(p),worked(works.get(p)));
+        });
         // The manifest is one initial structure, not a succession of player placements.
         // Updating a native plant above a newly placed lower door can destroy that door
         // before its upper half is written. Keep declared shapes throughout the intent.
         FrontierV3GenesisChunkWindow.visit(level,regions,"fabric-apply",region->{
             for(var cell:byChunk.get(region).values()) applyFabricCell(level,cell);
+        });
+        FrontierV3GenesisChunkWindow.visit(level,List.copyOf(ground.keySet()),"ground-postimage",region->{
+            for(var p:ground.get(region))if(!level.getBlockState(position(p)).equals(worked(works.get(p))))
+                throw new IllegalStateException("prepared ground changed at "+p);
         });
         FrontierV3GenesisChunkWindow.visit(level,regions,"fabric-postimage",region->{
             requireFabricPostimages(level,byChunk.get(region).values());
@@ -225,8 +248,20 @@ final class FrontierV3NaturalGenesis {
         for(var p:ordered(cells.keySet()))result.computeIfAbsent(new Region(p.x()>>4,p.z()>>4),ignored->new LinkedHashMap<>()).put(position(p),cells.get(p));
         return result;
     }
+    private static NavigableMap<Region,List<BlockPosition>> chunks(Collection<BlockPosition> cells) {
+        var result=new TreeMap<Region,List<BlockPosition>>(Comparator.comparingInt(Region::x).thenComparingInt(Region::z));
+        for(var p:ordered(cells))result.computeIfAbsent(new Region(p.x()>>4,p.z()>>4),ignored->new ArrayList<>()).add(p);
+        return result;
+    }
+    private static net.minecraft.world.level.block.state.BlockState worked(BlockExtraction.Block block) {
+        return FrontierV3BlockStates.resolve(new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(block.kind(),block.properties()));
+    }
     static void applyFabricCell(ServerLevel level,GrayboxCell cell) {
-        var pos=position(cell.position());var expected=FrontierV3GrayboxPalette.block(cell.material());
+        var pos=position(cell.position());
+        applyBlock(level,pos,FrontierV3GrayboxPalette.block(cell.material()));
+        FrontierV3AuthoredBlockData.apply(level,pos,cell.material());
+    }
+    private static void applyBlock(ServerLevel level,BlockPos pos,net.minecraft.world.level.block.state.BlockState expected) {
         var previous=level.getBlockState(pos);
         if(!previous.equals(expected)) {
             if(level.captureBlockSnapshots)throw new IllegalStateException("initial fabric cannot join another block capture");
@@ -247,7 +282,6 @@ final class FrontierV3NaturalGenesis {
             if(changed)level.markAndNotifyBlock(pos,level.getChunkAt(pos),previous,expected,flags,512);
         }
         if(!level.getBlockState(pos).equals(expected))throw new IllegalStateException("natural fabric write failed at "+pos);
-        FrontierV3AuthoredBlockData.apply(level,pos,cell.material());
     }
     /** No receipt is issued for an intent whose native postimages did not survive application. */
     static void requireFabricPostimages(ServerLevel level,Collection<GrayboxCell> cells) {
@@ -273,33 +307,41 @@ final class FrontierV3NaturalGenesis {
         var buffer=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(buffer)) {
             out.writeInt(FORMAT);var state=FrontierGenesisCodec.encode(new FrontierGenesisCodec.Image(manifest.bootstrap(),manifest.forest()));
-            out.writeInt(state.length);out.write(state);out.writeInt(manifest.before().size());
-            for(var p:ordered(manifest.before().keySet())) {
-                out.writeInt(p.x());out.writeInt(p.y());out.writeInt(p.z());var block=manifest.before().get(p);
-                out.writeUTF(block.kind());out.writeInt(block.properties().size());
-                for(var e:new TreeMap<>(block.properties()).entrySet()){out.writeUTF(e.getKey());out.writeUTF(e.getValue());}
-            }
+            out.writeInt(state.length);out.write(state);writeBlocks(out,manifest.before());writeBlocks(out,manifest.works());
         }
         var payload=buffer.toByteArray();if(payload.length+32>MAX_BYTES)throw new IllegalArgumentException("natural genesis manifest budget exceeded");
         buffer.writeBytes(HexFormat.of().parseHex(sha256(payload)));return buffer.toByteArray();
+    }
+    private static void writeBlocks(DataOutputStream out,Map<BlockPosition,BlockExtraction.Block> blocks) throws IOException {
+        out.writeInt(blocks.size());
+        for(var p:ordered(blocks.keySet())) {
+            out.writeInt(p.x());out.writeInt(p.y());out.writeInt(p.z());var block=blocks.get(p);
+            out.writeUTF(block.kind());out.writeInt(block.properties().size());
+            for(var e:new TreeMap<>(block.properties()).entrySet()){out.writeUTF(e.getKey());out.writeUTF(e.getValue());}
+        }
+    }
+    private static Map<BlockPosition,BlockExtraction.Block> readBlocks(DataInputStream in,int minimum) throws IOException {
+        int count=in.readInt();if(count<minimum || count>MAX_CELLS)throw new IOException("invalid natural genesis preimage count");
+        var blocks=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
+        for(int i=0;i<count;i++) {
+            var p=new BlockPosition(in.readInt(),in.readInt(),in.readInt());String kind=in.readUTF();int properties=in.readInt();
+            if(properties<0 || properties>64)throw new IOException("invalid natural block property count");
+            var values=new TreeMap<String,String>();for(int j=0;j<properties;j++)if(values.put(in.readUTF(),in.readUTF())!=null)throw new IOException("duplicate native block property");
+            if(blocks.put(p,new BlockExtraction.Block(kind,values))!=null)throw new IOException("duplicate native preimage");
+        }
+        return Map.copyOf(blocks);
     }
     static Manifest decode(byte[] bytes) throws IOException {
         if(bytes.length<32 || !MessageDigest.isEqual(Arrays.copyOfRange(bytes,bytes.length-32,bytes.length),
                 HexFormat.of().parseHex(sha256(Arrays.copyOf(bytes,bytes.length-32)))))throw new IOException("natural genesis checksum mismatch");
         try(var in=new DataInputStream(new ByteArrayInputStream(bytes,0,bytes.length-32))) {
-            if(in.readInt()!=FORMAT)throw new IOException("unsupported natural genesis format");
+            int format=in.readInt();if(format!=FORMAT && format!=WITHOUT_WORKS)throw new IOException("unsupported natural genesis format");
             int size=in.readInt();if(size<1 || size>MAX_BYTES || size>in.available())throw new IOException("invalid natural genesis state length");
             var state=FrontierGenesisCodec.decode(in.readNBytes(size));
-            int count=in.readInt();if(count<1 || count>MAX_CELLS)throw new IOException("invalid natural genesis preimage count");
-            var before=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
-            for(int i=0;i<count;i++) {
-                var p=new BlockPosition(in.readInt(),in.readInt(),in.readInt());String kind=in.readUTF();int properties=in.readInt();
-                if(properties<0 || properties>64)throw new IOException("invalid natural block property count");
-                var values=new TreeMap<String,String>();for(int j=0;j<properties;j++)if(values.put(in.readUTF(),in.readUTF())!=null)throw new IOException("duplicate native block property");
-                if(before.put(p,new BlockExtraction.Block(kind,values))!=null)throw new IOException("duplicate native preimage");
-            }
+            var before=readBlocks(in,1);
+            var works=format==WITHOUT_WORKS?Map.<BlockPosition,BlockExtraction.Block>of():readBlocks(in,0);
             if(in.available()!=0)throw new IOException("trailing natural genesis data");
-            return new Manifest(state.bootstrap(),state.forest(),Map.copyOf(before));
+            return new Manifest(state.bootstrap(),state.forest(),before,works);
         }
     }
     private static byte[] readBounded(Path file)throws IOException {

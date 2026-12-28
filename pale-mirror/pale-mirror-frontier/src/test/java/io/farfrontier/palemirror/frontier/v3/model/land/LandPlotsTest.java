@@ -50,6 +50,26 @@ class LandPlotsTest {
         var worked = ground(27, 35, (x, z) -> true); ground.removeAll(worked);
         assertTrue(LandPlots.choose(RULES, 16, HOME, ground, worked, 128, 64).stream().allMatch(cell -> cell.x() > 0));
     }
+    @Test void levelMeadowBeatsNearerMoundsButNotAtAnyDistance() {
+        var level = RULES.preferringLevel(60);
+        // Mounds at the door; the same land without them forty blocks on, or very far away.
+        for (int far : new int[]{45, 450}) {
+            var ground = new ArrayList<SurfaceAnchor>();
+            for (int x = 9; x < 45; x++) for (int z = 0; z < 36; z++) {
+                ground.add(SurfaceAnchor.at(x, 64 + Math.floorMod(x / 2 + z / 2, 5), z)); ground.add(SurfaceAnchor.at(x + far, 64, z));
+            }
+            assertTrue(LandPlots.choose(RULES, 16, HOME, ground, List.of(), 256, 64).stream().allMatch(cell -> cell.x() < 45));
+            assertEquals(far == 45, LandPlots.choose(level, 16, HOME, ground, List.of(), 256, 64).stream().allMatch(cell -> cell.x() >= 45), "meadow at " + far);
+        }
+    }
+    @Test void oneFieldKeepsToOneTerrace() {
+        // The second terrace starts beside the first plots, five blocks up; the first goes on behind them.
+        var ground = new ArrayList<SurfaceAnchor>();
+        for (int x = 9; x < 27; x++) for (int z = 0; z < 72; z++) ground.add(SurfaceAnchor.at(x, z < 45 ? 64 : 69, z));
+        var chosen = LandPlots.choose(RULES.preferringLevel(60), 16, HOME, ground, List.of(), 512, 512);
+        assertEquals(512, chosen.size());
+        assertTrue(chosen.stream().allMatch(cell -> cell.y() == 64), chosen.toString());
+    }
     @Test void landWithoutOneDecentPlotGivesNoDistrict() {
         assertTrue(LandPlots.choose(RULES, 16, HOME, ground(-20, 20, (x, z) -> Math.floorMod(x, 4) == 0), List.of(), 64, 64).isEmpty());
     }
