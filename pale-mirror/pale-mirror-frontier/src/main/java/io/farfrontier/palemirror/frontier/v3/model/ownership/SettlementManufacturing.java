@@ -1710,7 +1710,8 @@ public final class SettlementManufacturing {
             return Math.addExact(Math.max(food.breadTarget(), Math.addExact(continuing, food.breadSafety())), provisions);
         }
         private Map<String, Long> consumableTargets(long bread) {
-            var targets = new HashMap<String, Long>();
+            // Use seen at the stations sets every other input; a need known in advance below replaces it.
+            var targets = new HashMap<String, Long>(stock.allocations().productionUse().reserves(rules()));
             rules().goodsTrade().supplyPlanning().fuelPerResident().forEach((fuel, count) -> targets.put(fuel, Math.multiplyExact((long) count, living.size())));
             targets.put(FoodCatalog.BREAD, bread);
             long grain = HouseholdFoodDemand.grainReserve(rules(), living, tick);

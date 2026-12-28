@@ -108,8 +108,10 @@ final class SettlementProductionPlanCodec {
             }
         }
         ProductionMaterialProgrammeCodec.progress(out, value.materialProgress());
+        out.writeLong(value.productionUse().day()); quantities(out, value.productionUse().current()); quantities(out, value.productionUse().dailyMilli());
     }
-    static ResourceAllocationState assignments(DataInputStream in) throws IOException {
+    /** @param recorded whether this store was saved after stations began to record what they use up */
+    static ResourceAllocationState assignments(DataInputStream in, boolean recorded) throws IOException {
         var plan = in.readBoolean() ? Optional.of(plan(in)) : Optional.<SettlementProductionPlan>empty();
         var remaining = new HashMap<EconomicResourceUse, Long>(); for (int i = 0, n = count(in, 8192); i < n; i++) unique(remaining, use(in), in.readLong());
         var unassigned = quantities(in);
@@ -127,7 +129,8 @@ final class SettlementProductionPlanCodec {
                     : Optional.<ResourceConsumptionReceipt.Pending>empty();
             unique(receipts, owner, new ResourceConsumptionReceipt(use, loaded, refs, pending));
         }
-        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, receipts, household, ProductionMaterialProgrammeCodec.progress(in, plan));
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, receipts, household, ProductionMaterialProgrammeCodec.progress(in, plan),
+                recorded ? new ProductionUse(in.readLong(), quantities(in), quantities(in)) : ProductionUse.NONE);
     }
     static void consumptionUse(DataOutputStream out, ResourceConsumptionCommitment.Use value) throws IOException {
         out.writeUTF(value.id().value()); out.writeUTF(value.justification().value()); ResidentAuthorityCodec.owner(out, value.consumer());

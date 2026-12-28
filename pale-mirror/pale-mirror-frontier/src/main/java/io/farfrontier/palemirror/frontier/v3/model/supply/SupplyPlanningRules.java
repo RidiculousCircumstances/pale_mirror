@@ -101,6 +101,13 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
                 reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks, keepsStationOrders, stationFuelLot, fillsStations, lotTicks);
     }
+    /** The settlement looks beyond the batches at hand: it keeps inputs in store and asks for a source it does not have yet. */
+    public boolean plansAhead() { return inputReserveLotTicks > 0; }
+    public ReservePolicy inputReserve() { return new ReservePolicy(inputReserveLotTicks, reserves.orElseThrow().safetyPermille()); }
+    /** People need a working day to turn to a source again, even when the goods themselves come sooner. */
+    public SupplyReservePlanner.Timing inputTiming(String item) {
+        return new SupplyReservePlanner.Timing(Math.max(require(item).leadTicks(), inputReserveLotTicks), SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE);
+    }
     public static SupplyPlanningRules disabled() { return new SupplyPlanningRules(Map.of(), 64, 1, 8, 1); }
     public boolean enabled() { return !commodities.isEmpty(); }
     public SupplyPolicy require(String item) { return Objects.requireNonNull(commodities.get(item), "undeclared supply commodity " + item); }

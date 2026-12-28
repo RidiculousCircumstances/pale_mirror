@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=36,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=37,/** Before station use was recorded; everything else is unchanged. */ WITHOUT_USE=36,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     /** A group owns two explicitly tagged transfer purposes: unclaimed
      * provisions and reserved merchandise. The stock/claim scope still admits
@@ -214,7 +214,7 @@ public final class ResourceStockCodec {
     }
     public static ResourceStockState snapshot(byte[] bytes) {
         return read(bytes,in->{
-            format(in);var owner=ResidentAuthorityCodec.owner(in);long revision=in.readLong();var resources=FungibleResourceStateCodec.read(in);var sources=ResourceStockSourceCodec.sources(in);
+            int schema=format(in);var owner=ResidentAuthorityCodec.owner(in);long revision=in.readLong();var resources=FungibleResourceStateCodec.read(in);var sources=ResourceStockSourceCodec.sources(in);
             var mobile = TransportFleetStateCodec.read(in).assets().values().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
                     io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset::containerId, java.util.function.Function.identity()));
             var controllers=new LinkedHashMap<CanonicalOwnerId,Set<ActorActivityKind>>();
@@ -280,12 +280,12 @@ public final class ResourceStockCodec {
                 unique(nativeClosed,value.request().operation().sequence(),value);
             }
             return new ResourceStockState(owner,revision,resources,sources,controllers,access,accessSequences,sequences,pending,closed,unattempted,cold,stationUses,
-                    new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo,mobile,SettlementProductionPlanCodec.assignments(in));
+                    new ResourceStockNativeState(admitted,nativePending,nativeClosed),extractions,cargo,mobile,SettlementProductionPlanCodec.assignments(in, schema > WITHOUT_USE));
         });
     }
     private static int count(DataInputStream in,int maximum)throws IOException {return UnitGroupStateCodec.count(in,maximum);}
     private static <K,V>void unique(Map<K,V> map,K key,V value)throws IOException {if(map.putIfAbsent(key,value)!=null)throw new IOException("duplicate resource owner/client");}
-    private static void format(DataInputStream in)throws IOException {if(in.readUnsignedByte()!=FORMAT)throw new IOException("unsupported resource stock schema");}
+    private static int format(DataInputStream in)throws IOException {int schema=in.readUnsignedByte();if(schema!=FORMAT && schema!=WITHOUT_USE)throw new IOException("unsupported resource stock schema");return schema;}
     private interface Writer {void write(DataOutputStream out)throws IOException;}
     private interface Reader<T> {T read(DataInputStream in)throws IOException;}
     private static byte[] write(Writer action) {

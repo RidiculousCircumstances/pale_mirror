@@ -12,7 +12,12 @@ import java.util.*;
 public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         Map<EconomicResourceUse, Long> remaining, Map<String, Long> unassigned, Set<SubjectId> shortfalls,
         Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions, Map<String, Long> householdConsumed,
-        ProductionMaterialProgress materialProgress) {
+        ProductionMaterialProgress materialProgress, ProductionUse productionUse) {
+    public ResourceAllocationState(Optional<SettlementProductionPlan> plan, Map<EconomicResourceUse, Long> remaining,
+            Map<String, Long> unassigned, Set<SubjectId> shortfalls, Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions, Map<String, Long> householdConsumed,
+            ProductionMaterialProgress materialProgress) {
+        this(plan, remaining, unassigned, shortfalls, consumptions, householdConsumed, materialProgress, ProductionUse.NONE);
+    }
     public ResourceAllocationState(Optional<SettlementProductionPlan> plan, Map<EconomicResourceUse, Long> remaining,
             Map<String, Long> unassigned, Set<SubjectId> shortfalls, Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions, Map<String, Long> householdConsumed) {
         this(plan, remaining, unassigned, shortfalls, consumptions, householdConsumed, ProductionMaterialProgress.empty());
@@ -26,7 +31,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         this(plan, remaining, unassigned, shortfalls, Map.of());
     }
     public ResourceAllocationState {
-        Objects.requireNonNull(materialProgress);
+        Objects.requireNonNull(materialProgress); Objects.requireNonNull(productionUse);
         householdConsumed = Map.copyOf(householdConsumed);
         if (householdConsumed.size() > 256 || householdConsumed.values().stream().anyMatch(value -> value < 0))
             throw new IllegalArgumentException("invalid household consumption progress");
@@ -165,13 +170,19 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
             if (shortfalls.contains(group.step())) continue;
             if (!budget.assign(steps.get(group.step()), group) && group.required()) shortfalls.add(group.step());
         }
-        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls, consumptions, householdConsumed, materialProgress.admit(decision));
+        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls, consumptions, householdConsumed, materialProgress.admit(decision),
+                decision.materialProgramme().map(value -> productionUse.on(value.capturedAtTick() / ProductionUse.DAY_TICKS)).orElse(productionUse));
     }
 
-    ResourceAllocationState produced(OwnerOperationId effect, StationStockUse use, FungibleResourceLedger before) { return withProgress(materialProgress.produced(effect, use, before)); }
+    ResourceAllocationState produced(OwnerOperationId effect, StationStockUse use, FungibleResourceLedger before) {
+        var materials = new TreeMap<String, Long>();
+        use.lots().forEach((lot, quantity) -> materials.merge(before.lots().get(lot).itemKind(), (long) quantity, Math::addExact));
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, consumptions, householdConsumed,
+                materialProgress.produced(effect, use, before), productionUse.used(materials));
+    }
     ResourceAllocationState extracted(ResourceExtractionAccrued effect) { return withProgress(materialProgress.extracted(effect)); }
     private ResourceAllocationState withProgress(ProductionMaterialProgress progress) {
-        return progress == materialProgress ? this : new ResourceAllocationState(plan, remaining, unassigned, shortfalls, consumptions, householdConsumed, progress);
+        return progress == materialProgress ? this : new ResourceAllocationState(plan, remaining, unassigned, shortfalls, consumptions, householdConsumed, progress, productionUse);
     }
 
     /** Actual warehouse residue after commitments, shared by planning and confirmation. */
@@ -267,16 +278,16 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (quantity < 1 || available(kind, use) < quantity) throw new IllegalArgumentException("ECONOMIC_ALLOCATION_REQUIRED " + kind);
         if (use.isPresent()) {
             var next = new HashMap<>(remaining); next.put(use.orElseThrow(), next.get(use.orElseThrow()) - quantity);
-            return new ResourceAllocationState(plan, next, unassigned, shortfalls, consumptions, householdConsumed, materialProgress);
+            return new ResourceAllocationState(plan, next, unassigned, shortfalls, consumptions, householdConsumed, materialProgress, productionUse);
         }
         var next = new HashMap<>(unassigned); next.put(kind, next.get(kind) - quantity);
-        return new ResourceAllocationState(plan, remaining, next, shortfalls, consumptions, householdConsumed, materialProgress);
+        return new ResourceAllocationState(plan, remaining, next, shortfalls, consumptions, householdConsumed, materialProgress, productionUse);
     }
     public ResourceAllocationState consumedByHousehold(ResourceStockChange.Borrow access, FungibleResourceLedger before, Map<SubjectId, Integer> lots) {
         if (access.activity().execution().activityKind() != io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL) return this;
         var totals = new TreeMap<>(householdConsumed);
         lots.forEach((lot, quantity) -> totals.merge(before.lots().get(lot).itemKind(), (long) quantity, Math::addExact));
-        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, consumptions, totals, materialProgress);
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, consumptions, totals, materialProgress, productionUse);
     }
     Map<String, Long> protectedHousehold(SettlementProductionPlan decision, FungibleResourceLedger resources) {
         var protectedFood = new TreeMap<String, Long>();

@@ -111,10 +111,9 @@ public final class HouseholdFoodDemand {
         if (supply.inputReserveLotTicks() == 0) return 0;
         var recipe = rules.production().require(BakeryRecipes.BREAD); String grain = "minecraft:wheat";
         var bread = new SupplyReservePlanner.Need(breadConsumption(rules, living, tick), 0);
-        var timing = new SupplyReservePlanner.Timing(rules.residentLife().dayTicks(), SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE);
-        var policy = new ReservePolicy(supply.inputReserveLotTicks(), supply.reserves().orElseThrow().safetyPermille());
+        var timing = supply.inputTiming(grain);
         return new SupplyReservePlanner().plan(Map.of(FoodCatalog.BREAD, bread, grain, new SupplyReservePlanner.Need(SupplyReservePlanner.Rate.ZERO, 0)),
-                List.of(bakingFlow(recipe)), Map.of(FoodCatalog.BREAD, timing, grain, timing), policy).get(grain).quantity();
+                List.of(bakingFlow(recipe)), Map.of(FoodCatalog.BREAD, timing, grain, timing), supply.inputReserve()).get(grain).quantity();
     }
     private static long householdStock(ResourceStockState stock, String item) {
         long reserved = stock.resources().claims().values().stream()
