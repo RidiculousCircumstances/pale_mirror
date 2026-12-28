@@ -39,4 +39,19 @@ class RestTimetableTest {
         }
         assertTrue(starts.size() > 5);
     }
+    @Test void aFewPeopleLiveByNightAndSleepByDay() {
+        var rules = RULES.withNightPeople(5);
+        for (int home = 1; home <= 3; home++) {
+            int night = 0;
+            for (int index = 1; index <= 30; index++) {
+                var id = new SubjectId("resident:" + home + "-" + index); var hours = RestTimetable.of(id, 24_000, rules);
+                if (hours.equals(RestTimetable.of(id, 24_000, RULES))) assertTrue(Math.abs(hours.sleepStart() - 15_000) <= 1_000);
+                else { night++; assertTrue(Math.abs(hours.sleepStart() - 3_000) <= 1_000); assertEquals(RestTimetable.Hours.ANYTHING, hours.at(18_000)); }
+            }
+            assertTrue(night >= 4 && night <= 8, "night people " + night);
+        }
+        assertEquals(RestTimetable.of(new SubjectId("resident:1-5"), java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.security.GuardShift.DAY), 24_000, RULES),
+                RestTimetable.of(new SubjectId("resident:1-5"), java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.security.GuardShift.DAY), 24_000, rules));
+        assertNotEquals(RULES.canonicalText(), rules.canonicalText()); assertEquals(RULES.canonicalText(), RULES.withNightPeople(0).canonicalText());
+    }
 }

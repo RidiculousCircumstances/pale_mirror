@@ -16,9 +16,10 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, int du
                 || dutyStart < 0 || dutyStart >= dayTicks || dutyTicks < 0 || dutyTicks + sleepTicks > dayTicks)
             throw new IllegalArgumentException("invalid personal timetable");
     }
-    /** A habit of the person, not a shift: some turn in earlier, some later. */
+    /** A habit of the person, not a shift: some turn in earlier, some later, and a few live by night. */
     public static RestTimetable of(SubjectId person, int dayTicks, RestRules rules) {
-        int habit = Math.floorMod(Objects.requireNonNull(person).value().hashCode(), 2 * rules.personalSpreadTicks() + 1) - rules.personalSpreadTicks();
+        int trait = Objects.requireNonNull(person).value().hashCode(), habit = Math.floorMod(trait, 2 * rules.personalSpreadTicks() + 1) - rules.personalSpreadTicks();
+        if (rules.nightPersonOneIn() > 0 && Math.floorMod(trait, rules.nightPersonOneIn()) == 0) habit += dayTicks / 2;
         return new RestTimetable(dayTicks, Math.floorMod(rules.sleepStartTick() + habit, dayTicks), rules.sleepTicks(), 0, 0);
     }
     /** A guard serves by day or by night. Most of the free time follows the watch, so the guard is up well before the next one. */

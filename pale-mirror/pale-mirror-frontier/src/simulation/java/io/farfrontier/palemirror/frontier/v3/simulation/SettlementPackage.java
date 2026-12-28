@@ -124,7 +124,8 @@ final class SettlementPackage {
         if (prior.id().equals(profile)) return sealed;
         var rules = FrontierRulesets.installed(profile);
         // A place prepared under the previous rules differs from the next ones only by its people's rest.
-        if (!FrontierRulesets.withRest(prior, profile).contentSha256().equals(rules.contentSha256())) requireDerived(sealed, prior, rules, profile);
+        var rested = FrontierRulesets.withRest(prior, profile);
+        if (!Set.of(rested.contentSha256(), FrontierRulesets.withNightPeople(rested, profile).contentSha256()).contains(rules.contentSha256())) requireDerived(sealed, prior, rules, profile);
         var world = sealed.world;
         return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
                 world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));
@@ -147,7 +148,8 @@ final class SettlementPackage {
                 FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256(),
                 renewing.contentSha256(), clearing.contentSha256(), worked.contentSha256(),
                 FrontierRulesets.withCommonWork(worked, profile).contentSha256(),
-                FrontierRulesets.withRest(FrontierRulesets.withCommonWork(worked, profile), profile).contentSha256())
+                FrontierRulesets.withRest(FrontierRulesets.withCommonWork(worked, profile), profile).contentSha256(),
+                FrontierRulesets.withNightPeople(FrontierRulesets.withRest(FrontierRulesets.withCommonWork(worked, profile), profile), profile).contentSha256())
                 .contains(rules.contentSha256()))
             throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves, collection lots, foliage clearing, crew sizes, mining lots and work choice of this foundation");
     }
