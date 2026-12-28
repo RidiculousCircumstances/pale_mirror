@@ -125,7 +125,7 @@ final class FrontierV3NaturalGenesis {
                         var pos=position(p);
                         if(!survey.tiles().containsKey(region))throw new IllegalStateException("fabric escapes surveyed geography at "+p);
                         var current=level.getBlockState(pos);
-                        if(current.hasBlockEntity())throw new IllegalStateException("initial fabric overlaps native block entity at "+p);
+                        if(holdsContents(current))throw new IllegalStateException("initial fabric overlaps native block entity at "+p);
                         before.put(p,FrontierV3MinecraftBlockExtraction.describe(current));
                     }
                 });
@@ -293,9 +293,13 @@ final class FrontierV3NaturalGenesis {
         }
     }
     /** Exact whole-intent preflight, also used for a resumed incomplete initial application. */
+    /** Ground that keeps something of its own is never built over. A wild bee nest goes with its tree. */
+    private static boolean holdsContents(net.minecraft.world.level.block.state.BlockState state) {
+        return state.hasBlockEntity() && !state.is(net.minecraft.world.level.block.Blocks.BEE_NEST);
+    }
     static void requirePreimage(BlockPos position,net.minecraft.world.level.block.state.BlockState current,
             net.minecraft.world.level.block.state.BlockState expected,BlockExtraction.Block before) {
-        if(!current.equals(expected) && (current.hasBlockEntity() || !FrontierV3MinecraftBlockExtraction.describe(current).equals(before)))
+        if(!current.equals(expected) && (holdsContents(current) || !FrontierV3MinecraftBlockExtraction.describe(current).equals(before)))
             throw new IllegalStateException("unclassified drift during natural genesis at "+position);
     }
     static void requireReceipt(Optional<FrontierV3GeneratedStructures> actual,FrontierV3GeneratedStructures expected) {

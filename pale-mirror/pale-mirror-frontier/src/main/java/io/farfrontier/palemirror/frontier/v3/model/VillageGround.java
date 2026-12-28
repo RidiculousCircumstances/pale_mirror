@@ -14,6 +14,7 @@ final class VillageGround {
     static final int DEEPEST = 8;
     /** Free height over streets and yards. */
     private static final int ROOM = 24;
+    private static final Set<String> HANGING = Set.of("minecraft:bee_nest", "minecraft:vine", "minecraft:cocoa");
     enum Use { LAND, STREET, SQUARE, YARD, TRACK }
     static final class Unsuitable extends IllegalArgumentException { Unsuitable(String reason) { super(reason); } }
 
@@ -171,6 +172,11 @@ final class VillageGround {
             }
         }
         trees.forEach(at -> works.put(at, air));
+        // What hung on a cleared tree goes with it.
+        for (var at : trees) for (var facing : FacilityFacing.values()) {
+            var beside = at.offset(facing.x(), 0, facing.z());
+            if (!trees.contains(beside) && survey.cellAt(beside).flatMap(NavigationCell::observedState).filter(state -> HANGING.contains(state.kind())).isPresent()) works.put(beside, air);
+        }
         for (int x = 0; x < VillageLand.SIDE; x++) for (int z = 0; z < VillageLand.SIDE; z++) {
             int before = land.height(x, z), after = level[x][z]; if (land.closed(x, z)) continue;
             int wx = land.originX + x, wz = land.originZ + z;
