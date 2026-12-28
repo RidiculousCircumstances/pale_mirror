@@ -8,9 +8,10 @@ import net.minecraft.world.phys.Vec3;
 final class FrontierV3CombatFacing {
     private FrontierV3CombatFacing() { }
     static void face(Mob body, Vec3 target) {
-        // NoAI actors do not tick vanilla LookControl. Queueing setLookAt alone
-        // leaves the native head/body facing the preceding movement direction.
+        // Vanilla head control turns gradually and never the body: an exact strike needs
+        // both now. The queued look then holds this aim through the entity's own turn.
         body.lookAt(EntityAnchorArgument.Anchor.EYES, target);
         body.yBodyRot = body.getYRot();
+        body.getLookControl().setLookAt(target.x, target.y, target.z, 90, 90);
     }
 }

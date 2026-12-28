@@ -11,13 +11,28 @@ final class FrontierV3WorkPresentation {
     static final int DURATION=6;
     private record Stamp(long epoch,long sequence,long until,ResidentWorkGesture gesture){}
     private static final Map<Mob,Stamp> STAMPS=new WeakHashMap<>();
+    /** One accepted stretch of labour. Owners visit a worker on change, not every tick, so the gesture repeats here. */
+    private record Labour(long epoch,ResidentWorkGesture gesture,net.minecraft.world.phys.Vec3 target,long until){}
+    private static final Map<Mob,Labour> LABOUR=new WeakHashMap<>();
+    /** Shows labour at its exact target until its own deadline, a cleared cue or departure from the station. */
+    static void work(Mob worker,ResidentWorkGesture gesture,net.minecraft.world.phys.Vec3 target,long until){
+        var body=FrontierV3ActorCarrierComposition.declaredBy(worker).orElseThrow(()->new IllegalArgumentException("work cue requires a declared physical body"));
+        LABOUR.put(worker,new Labour(body.epoch(),gesture,target,until));advance(worker);
+    }
+    /** The worker's ordinary entity turn. */
+    static void advance(Mob worker){
+        var labour=LABOUR.get(worker);if(labour==null)return;
+        if(worker.level().getGameTime()>=labour.until() || !worker.isAlive() || FrontierV3ActorCarrierComposition.declaredBy(worker)
+                .filter(body->body.epoch()==labour.epoch()).isEmpty()){LABOUR.remove(worker);return;}
+        face(worker,labour.target());pulse(worker,labour.gesture());
+    }
     /** Rotation only, at the work owner's exact target; never movement or work credit. */
     static void face(Mob worker,net.minecraft.world.phys.Vec3 target){
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,target);
         worker.setYBodyRot(worker.getYRot());worker.setYHeadRot(worker.getYRot());
         worker.getLookControl().setLookAt(target);
     }
-    static boolean active(Mob worker){var p=STAMPS.get(worker);return p!=null && p.gesture()!=ResidentWorkGesture.CLEAR && worker.level().getGameTime()<p.until();}
+    static boolean active(Mob worker){if(LABOUR.containsKey(worker))return true;var p=STAMPS.get(worker);return p!=null && p.gesture()!=ResidentWorkGesture.CLEAR && worker.level().getGameTime()<p.until();}
     static boolean pulse(Mob worker,ResidentWorkGesture gesture){
         if(gesture==ResidentWorkGesture.CLEAR)throw new IllegalArgumentException("use explicit work gesture retirement");
         var level=(ServerLevel)worker.level();
@@ -29,6 +44,7 @@ final class FrontierV3WorkPresentation {
         send(level,worker,new ResidentWorkGesturePayload(worker.getId(),worker.getUUID(),body.epoch(),sequence,gesture,DURATION));return true;
     }
     static void clear(Mob worker){
+        LABOUR.remove(worker);
         var prior=STAMPS.get(worker);if(prior==null || prior.gesture()==ResidentWorkGesture.CLEAR)return;
         var body=FrontierV3ActorCarrierComposition.declaredBy(worker);
         if(body.isEmpty() || body.orElseThrow().epoch()!=prior.epoch()){STAMPS.remove(worker);return;}

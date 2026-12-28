@@ -834,8 +834,8 @@ final class FrontierV3OwnedFieldWork {
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().filter(value -> value.progress().running() && value.progress().activeUntilTick() > level.getGameTime()).isPresent()
                 && hot.filter(value -> value.execution().equals(job.admission().successor())).isPresent() && arrival.isPresent() && entity instanceof Villager nativeBody) {
             var crop = job.work().orElseThrow().cell().crop();
-            FrontierV3WorkPresentation.face(nativeBody, new net.minecraft.world.phys.Vec3(crop.x() + .5, crop.y() + .5, crop.z() + .5));
-            FrontierV3WorkPresentation.pulse(nativeBody, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.CULTIVATE);
+            FrontierV3WorkPresentation.work(nativeBody, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.CULTIVATE,
+                    new net.minecraft.world.phys.Vec3(crop.x() + .5, crop.y() + .5, crop.z() + .5), job.work().orElseThrow().progress().activeUntilTick());
         }
         if (job != null && job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty()) {
             var outcome = FrontierV3OwnedFieldEffect.apply(level, state, job, person, item, resources.state().orElseThrow());

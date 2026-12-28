@@ -22,6 +22,12 @@ public final class FrontierV3MobMotionLifecycle {
         if (!FrontierV3GoalNavigation.steering(mob)) retireSteering(mob);
     }
 
+    /**
+     * Vanilla's head control for a body whose vanilla AI step is replaced: honours a requested look,
+     * otherwise returns the head to the body's heading and levels it. Without it a head keeps its last angle.
+     */
+    public static void turnHead(Mob mob) { mob.getLookControl().tick(); }
+
     /** Discard an expired command without cancelling external motion or gravity. */
     static void retireSteering(Mob mob) {
         mob.getJumpControl().tick(); // Consume a queued jump without leaving it for the next admitted path.
@@ -29,6 +35,7 @@ public final class FrontierV3MobMotionLifecycle {
     }
 
     public static void advanceAtEntityBoundary(Mob mob) {
+        FrontierV3WorkPresentation.advance(mob);
         if (FrontierV3ControlledMobMotion.swimming(mob)
                 || !FrontierV3GoalNavigation.advanceAtEntityBoundary(mob))
             FrontierV3ControlledMobMotion.advanceAtEntityBoundary(mob);

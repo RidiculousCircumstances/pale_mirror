@@ -843,8 +843,8 @@ final class FrontierV3OwnedForestryWork {
         if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().filter(value -> value.progress().running() && value.progress().activeUntilTick() > level.getGameTime()).isPresent()
                 && hot.filter(value -> value.execution().equals(job.admission().successor())).isPresent() && arrival.isPresent() && entity instanceof Villager nativeBody) {
             var crop = job.work().orElseThrow().felling().batch().contact();
-            FrontierV3WorkPresentation.face(nativeBody, new net.minecraft.world.phys.Vec3(crop.x() + .5, crop.y() + .5, crop.z() + .5));
-            FrontierV3WorkPresentation.pulse(nativeBody, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.STRIKE);
+            FrontierV3WorkPresentation.work(nativeBody, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.STRIKE,
+                    new net.minecraft.world.phys.Vec3(crop.x() + .5, crop.y() + .5, crop.z() + .5), job.work().orElseThrow().progress().activeUntilTick());
         }
         if (job != null && job.phase() == ForestryJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty() && exitReady) {
             var outcome = FrontierV3OwnedForestryEffect.apply(level, bootstrap.ruleset(), state, job, person, item, resources.state().orElseThrow(), navigator);
