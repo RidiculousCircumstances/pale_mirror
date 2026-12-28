@@ -1430,6 +1430,11 @@ public final class OwnedProductionDemand {
                     Math.addExact(need.production(), need.recoveryProduction()));
             if (missing > 0) raw.put(item, missing);
         });
+        // A chain without any source is not chosen for execution, and its raw need left with it: no field was laid for
+        // a crop nobody could yet grow. Whoever opens sources has to see that need.
+        if (input.rules().goodsTrade().supplyPlanning().plansAhead()) proposal.rawShortfalls().forEach((item, missing) -> {
+            if (processes.stream().noneMatch(process -> process.product().equals(item))) raw.merge(item, missing, Math::max);
+        });
         var pending = new TreeSet<>(proposal.pendingAssessments()); pending.add("EXECUTION_REPROJECTED");
         var workplaces = new ArrayList<>(scoped.workplaces(assessment.processes(), proposal.workplaces()));
         workplaces.addAll(repairWorkplaces);
