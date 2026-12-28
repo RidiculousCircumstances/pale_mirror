@@ -71,6 +71,20 @@ class SettlementWorkChoiceTest {
         assertEquals(Set.of(), next.workers(ResidentWorkKind.LOGISTICS));
     }
 
+    @Test void aSleeperHoldsNoPlaceButKeepsAJobAlreadyBegun() {
+        var sleeper = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 0); var awake = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 1);
+        var before = new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(sleeper.id())));
+        var where = Map.of(sleeper.id(), at(0), awake.id(), at(50));
+        var busy = worker(sleeper, false); var work = work();
+        load(work, 1, work.now());
+        assertEquals(Set.of(sleeper.id()), work.assign(before, List.of(busy, worker(awake, true)), List.of(haul(1)), where).workers(ResidentWorkKind.LOGISTICS), "at a meal the place waits");
+        work = work(); load(work, 1, work.now());
+        assertEquals(Set.of(awake.id()), work.assign(before, List.of(busy.atRest(), worker(awake, true)), List.of(haul(1)), where).workers(ResidentWorkKind.LOGISTICS));
+        work = work(); field(work, 1);
+        assertEquals(Set.of(sleeper.id()), work.assign(before, List.of(busy.atRest(), worker(awake, true)), List.of(farm(1, Set.of(sleeper.id()), Set.of())), where)
+                .workers(ResidentWorkKind.AGRICULTURE), "a begun job stays with its owner");
+    }
+
     @Test void aReviewThatWouldCallOffSomeoneWhoJustStartedIsReadAgain() {
         var first = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 0).id(); var second = able(HumanCapability.AGRICULTURE, HumanCapability.LOGISTICS, 1).id();
         var before = new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(first)));

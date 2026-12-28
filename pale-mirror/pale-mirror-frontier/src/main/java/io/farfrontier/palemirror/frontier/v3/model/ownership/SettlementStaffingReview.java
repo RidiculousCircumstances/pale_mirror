@@ -180,6 +180,10 @@ public final class SettlementStaffingReview {
                 phase++; return Optional.empty();
             }
             var patients = clinical.map(OwnedClinicalDemand::patients).orElse(Set.of());
+            var resting = input.production().map(value -> input.people().stream().filter(person -> person.authority().profile().isPresent()
+                            && !guards.contains(person.authority().owner().subject())
+                            && OrdinaryWorkReadiness.needsRest(rules, value.household(), person.authority().profile().orElseThrow(), input.tick()))
+                    .map(person -> person.authority().owner().subject()).collect(java.util.stream.Collectors.toSet())).orElse(Set.of());
             var workers = input.people().stream().map(person -> new SettlementStaffingPolicy.Worker(person.authority().profile().orElseThrow(),
                     person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE, !patients.contains(person.authority().owner().subject()),
                     !guards.contains(person.authority().owner().subject()) && person.authority().current()
@@ -193,7 +197,8 @@ public final class SettlementStaffingReview {
                         && input.transport().job().filter(job -> job.provisions().members().containsKey(person.authority().owner().subject())).isEmpty()
                         && clinical.flatMap(ClinicalOwnerState::session).filter(value -> value.participants().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
-                            .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
+                            .flatMap(SettlementActivityState.Person::production).isEmpty(), false))
+                    .map(worker -> resting.contains(worker.resident().id()) ? worker.atRest() : worker).toList();
             var permissions = rules.labour().commonWork().isPresent()
                     ? openWork(patients).assign(input.economy().permissions(), workers, demands, input.people().stream().collect(java.util.stream.Collectors.toMap(
                             person -> person.authority().owner().subject(), person -> release(input, person).position())))

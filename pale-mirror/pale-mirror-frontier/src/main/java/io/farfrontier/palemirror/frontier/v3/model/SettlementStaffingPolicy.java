@@ -49,6 +49,8 @@ public final class SettlementStaffingPolicy {
     }
     public record Worker(ResidentProfile resident, boolean alive, boolean local, boolean idle, boolean away) {
         public Worker { Objects.requireNonNull(resident); }
+        /** Someone who sleeps, takes time off or is due to. They keep a job already begun, but no place is held for them until they get up. */
+        public Worker atRest() { return new Worker(resident, alive, false, true, away); }
     }
     /** One allocator for both paths; publications never synthesize a legacy resident. */
     public static ResidentWorkPermissions allocate(SubjectId home, ResidentWorkPermissions old, List<Worker> inputWorkers,
