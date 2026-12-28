@@ -280,8 +280,7 @@ final class BatchProductionPlanning {
                                         need ->
                                                 need.event().equals(Optional.of(event.id()))
                                                         && blocked.contains(need.item()));
-                boolean occupiesWorker = state.eligibilityUsed.getOrDefault(event.process(), Map.of()).keySet()
-                        .stream().anyMatch(blockedWorkers::contains);
+                boolean occupiesWorker = state.employs(event.process(), blockedWorkers);
                 boolean occupiesStation = blockedStations.contains(event.process())
                         || event.scope().filter(blockedStations::contains).isPresent()
                         || event.heatScope().filter(blockedStations::contains).isPresent();

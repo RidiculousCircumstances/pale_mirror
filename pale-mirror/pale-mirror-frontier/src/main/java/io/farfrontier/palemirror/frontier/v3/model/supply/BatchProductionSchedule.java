@@ -18,13 +18,15 @@ final class BatchProductionSchedule {
     private Map<Integer, LocalHaul.Inbound> inbound = Map.of();
     private Map<Integer, LocalHaul.Lot> stores = new HashMap<>();
     private Map<Integer, LocalHaul.Point> outputs = new HashMap<>();
-    private Map<String, LocalHaul.Point> positions = new HashMap<>();
+    // Bookings of the numbered crew: where a person stands (null before a first trip), when they are free, what they have spent.
+    private final ScheduleCrew crew;
+    private LocalHaul.Point[] positions;
+    private long[] workerAt, workerUsed;
     private List<Delivery> deliveries = new ArrayList<>();
 
     private record Heat(String predecessor, long amount, long at) {}
 
     final Basis basis;
-    private final Map<String, Integer> eligibleProcesses;
     private final Map<String, Long> directRecoveryDates;
     final Budget budget;
     final int variant;
@@ -42,14 +44,14 @@ final class BatchProductionSchedule {
     List<Event> events = new ArrayList<>();
     List<HeatTransfer> heatFlows = new ArrayList<>();
     Map<String, Long> used = new TreeMap<>(),
-            workerUsed = new TreeMap<>(),
-            workerAt = new TreeMap<>(),
             processWork = new TreeMap<>(),
             machineAt = new TreeMap<>(),
             operating = new TreeMap<>();
-    Map<String, Map<String, Long>> eligibilityUsed = new TreeMap<>();
+    // Spent work by process and person. Branches share an entry; a booking replaces it.
+    private Map<String, long[]> eligibilityUsed = new TreeMap<>();
     Map<String, Heat> heat = new TreeMap<>();
-    Map<String, List<Absence>> occupied = new TreeMap<>();
+    // Runs of a workplace in order of their start. Branches share a list; a booking replaces it.
+    private Map<String, List<Absence>> occupied = new TreeMap<>();
     FiniteProductionCapacity.Budget finite;
     boolean protect;
     private record Recovery(int index, long prefix, EquipmentTimeline.Recovery quote, long availableAt, Event provider, Optional<RenewableWorkForecast.Forecast> dated) {}
@@ -69,17 +71,16 @@ final class BatchProductionSchedule {
             Budget budget,
             int variant) {
         basis = b;
-        // Worker versatility is constant across speculative branches of this basis.
-        var counts = new HashMap<String, Integer>();
-        for (var process : b.processes())
-            for (var worker : process.labourCapacity().keySet()) counts.merge(worker, 1, Integer::sum);
-        eligibleProcesses = Map.copyOf(counts);
+        crew = new ScheduleCrew(b);
+        positions = new LocalHaul.Point[crew.names.length];
+        workerAt = new long[crew.names.length];
+        workerUsed = new long[crew.names.length];
         directRecoveryDates = variant != 1 ? directRecoveryDates(b, budget) : Map.of();
         this.budget = budget;
         this.variant = variant;
         this.reservations = reservations;
         used.putAll(b.used());
-        b.haul().ifPresent(haul -> workerAt.putAll(haul.busyUntil()));
+        b.haul().ifPresent(haul -> haul.busyUntil().forEach((name, until) -> workerAt[crew.number(name)] = until));
         finite = new FiniteProductionCapacity.Budget(b.processes());
         b.stock().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -153,7 +154,7 @@ final class BatchProductionSchedule {
 
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
-        eligibleProcesses = s.eligibleProcesses;
+        crew = s.crew;
         directRecoveryDates = s.directRecoveryDates;
         protect = s.protect;
         s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
@@ -173,20 +174,20 @@ final class BatchProductionSchedule {
         events = new ArrayList<>(s.events);
         heatFlows = new ArrayList<>(s.heatFlows);
         used = new TreeMap<>(s.used);
-        workerUsed = new TreeMap<>(s.workerUsed);
+        workerUsed = s.workerUsed.clone();
         inbound = s.inbound;
         stores = s.stores; // completed during capture
-        s.budget.copyWork(s.outputs.size() + s.positions.size() + s.deliveries.size());
+        s.budget.copyWork(s.outputs.size() + (int) Arrays.stream(s.positions).filter(Objects::nonNull).count() + s.deliveries.size());
         outputs = new HashMap<>(s.outputs);
-        positions = new HashMap<>(s.positions);
+        positions = s.positions.clone();
         deliveries = new ArrayList<>(s.deliveries);
-        workerAt = new TreeMap<>(s.workerAt);
+        workerAt = s.workerAt.clone();
         processWork = new TreeMap<>(s.processWork);
         machineAt = new TreeMap<>(s.machineAt);
         operating = new TreeMap<>(s.operating);
-        s.eligibilityUsed.forEach((id, v) -> eligibilityUsed.put(id, new TreeMap<>(v)));
+        eligibilityUsed = new TreeMap<>(s.eligibilityUsed);
         heat = new TreeMap<>(s.heat);
-        s.occupied.forEach((k, v) -> occupied.put(k, new ArrayList<>(v)));
+        occupied = new TreeMap<>(s.occupied);
         finite = new FiniteProductionCapacity.Budget(s.finite);
         equipment = new EquipmentTimeline(s.equipment);
         recovered = s.recovered;
@@ -279,29 +280,27 @@ final class BatchProductionSchedule {
         Trip best = null;
         // Charge a bounded pass over scalar lower bounds, then one full check for
         // each courier that can still improve the best known arrival.
-        budget.copyWork(haul.couriers().size());
-        for (var entry : haul.couriers().entrySet()) {
-            String worker = entry.getKey();
-            var courier = entry.getValue();
-            long free = Math.max(workerReady(worker, ""), courier.freeAt());
-            long cap = Math.min(courier.budget(), basis.labour().getOrDefault(worker, Long.MAX_VALUE))
-                    - workerUsed.getOrDefault(worker, 0L);
-            long walk = courier.travel(positions.getOrDefault(worker, courier.position()), from);
-            long loaded = courier.travel(from, to);
+        budget.copyWork(crew.couriers.length);
+        long leg = from.distance(to);
+        for (int number = 0; number < crew.couriers.length; number++) {
+            int worker = crew.couriers[number];
+            var courier = crew.courier[number];
+            long free = Math.max(crew.ready(worker, workerAt[worker], ""), courier.freeAt());
+            long cap = crew.courierBudget[number] - workerUsed[worker];
+            long walk = courier.travel(positions[worker] == null ? courier.position() : positions[worker], from);
+            long loaded = LocalHaul.walkTicks(leg, courier.blocksPerTick());
             if (free >= latest || walk > latest - free || loaded > latest - free - walk - 2) continue;
             long start = Math.max(free, lot.availableAt() - walk);
             long duration = walk + loaded + 2;
             if (duration > cap || start > latest - duration || best != null && start + duration >= best.arrival()) continue;
             budget.step();
-            var dates = basis.absences().getOrDefault(worker, List.of());
-            var absent = dates.size() < 2 ? dates : LabourCalendar.union(dates);
-            for (var absence : absent) {
+            for (var absence : crew.absences.get(worker)) {
                 budget.step();
                 if (absence.from() >= start + duration) break;
                 start = Math.max(start, absence.until());
             }
             if (start <= latest - duration && (best == null || start + duration < best.arrival())) {
-                best = new Trip(index, scope, worker, Math.min(quantity, capacity), start, start + walk, start + duration);
+                best = new Trip(index, scope, crew.names[worker], Math.min(quantity, capacity), start, start + walk, start + duration);
             }
         }
         return best;
@@ -318,9 +317,10 @@ final class BatchProductionSchedule {
                 if (trip == null) return -1;
                 draw.trips().add(trip);
                 long cost = trip.arrival() - trip.start();
-                workerAt.put(trip.courier(), trip.arrival());
-                positions.put(trip.courier(), basis.haul().get().stations().get(scope));
-                workerUsed.merge(trip.courier(), cost, Math::addExact);
+                int courier = crew.number(trip.courier());
+                workerAt[courier] = trip.arrival();
+                positions[courier] = basis.haul().get().stations().get(scope);
+                workerUsed[courier] = Math.addExact(workerUsed[courier], cost);
                 work = Math.addExact(work, cost);
                 left -= trip.quantity();
                 ready = Math.max(ready, trip.arrival());
@@ -329,11 +329,9 @@ final class BatchProductionSchedule {
         return ready;
     }
 
-    private long workerReady(String worker, String process) {
-        long ready = workerAt.getOrDefault(worker, 0L);
-        var occupation = basis.haul().map(haul -> haul.sourceOccupations().get(worker)).orElse(null);
-        if (occupation != null && !occupation.process().equals(process)) ready = Math.max(ready, occupation.availableAt());
-        return ready;
+    private long ready(String worker, String process) {
+        int person = crew.number(worker);
+        return crew.ready(person, workerAt[person], process);
     }
 
     private long stationSlot(SupplyPlanner.Process process, String scope, long start, long duration) {
@@ -350,14 +348,13 @@ final class BatchProductionSchedule {
     private long stationReady(SupplyPlanner.Process process, long start) {
         var calendar = basis.haul().isPresent() ? Optional.<LabourCalendar>empty() : basis.labourCalendar();
         long earliest = Long.MAX_VALUE;
-        var spent = eligibilityUsed.getOrDefault(process.id(), Map.of());
-        for (var e : process.labourCapacity().entrySet()) {
-            String id = e.getKey();
-            if (spent.getOrDefault(id, 0L) < e.getValue() && workerUsed.getOrDefault(id, 0L) < basis.labour().getOrDefault(id, 0L))
-            {
-                long ready = Math.max(start, workerReady(id, process.id()));
-                var absences = LabourCalendar.union(basis.absences().getOrDefault(id, List.of()));
-                for (var absence : absences) {
+        var spent = eligibilityUsed.get(process.id());
+        var staff = crew.staff(process);
+        for (int place = 0; place < staff.people().length; place++) {
+            int person = staff.people()[place];
+            if ((spent == null ? 0 : spent[person]) < staff.capacity()[place] && workerUsed[person] < crew.labour[person]) {
+                long ready = Math.max(start, crew.ready(person, workerAt[person], process.id()));
+                for (var absence : crew.absences.get(person)) {
                     ready = nextShift(calendar, ready);
                     if (absence.from() > ready) break;
                     ready = Math.max(ready, absence.until());
@@ -555,11 +552,8 @@ final class BatchProductionSchedule {
         var chain = new HashSet<>(ancestors);
         chain.add(item);
         var producers =
-                basis.processes().stream()
-                        .filter(
-                                p ->
-                                        p.product().equals(item)
-                                                && (allowed == null || allowed.contains(p.id())))
+                crew.producers(item).stream()
+                        .filter(p -> allowed == null || allowed.contains(p.id()))
                         // Recovery is forbidden while proving the protected prefix. A
                         // source that has no owned tool can only enter through recovery.
                         // Leave the finite work budget for admissible material paths.
@@ -824,7 +818,7 @@ final class BatchProductionSchedule {
                     if (basis.labourCalendar().isEmpty() || date >= split.horizon()) continue;
                     var calendar = basis.labourCalendar().get();
                     budget.copyWork(split.sources().size());
-                    long available = Math.max(date, trial.workerReady(p.labourCapacity().keySet().iterator().next(), p.id()));
+                    long available = Math.max(date, trial.ready(p.labourCapacity().keySet().iterator().next(), p.id()));
                     var quote = RenewableWorkForecast.delayed(split, calendar, available, budget);
                     budget.copyWork(quote.wear().size());
                     dated = Optional.of(quote);
@@ -1139,7 +1133,7 @@ final class BatchProductionSchedule {
                 heat.put(heatKey, new Heat(id, Math.max(0, usable + freshHeat - needed), end));
         }
         if (end > start)
-            occupied.computeIfAbsent(heatKey, k -> new ArrayList<>()).add(new Absence(start, end));
+            occupy(heatKey, new Absence(start, end));
         machineAt.merge(heatKey, end, Math::max);
         machineAt.merge(p.id(), end, Math::max);
         used.put(p.id(), total);
@@ -1157,11 +1151,16 @@ final class BatchProductionSchedule {
         return true;
     }
 
+    private void occupy(String scope, Absence run) {
+        var runs = new ArrayList<>(occupied.getOrDefault(scope, List.of()));
+        int place = runs.size();
+        while (place > 0 && runs.get(place - 1).from() > run.from()) place--;
+        runs.add(place, run);
+        occupied.put(scope, runs);
+    }
+
     long slot(String scope, long start, long duration) {
-        for (var occupied :
-                occupied.getOrDefault(scope, List.of()).stream()
-                        .sorted(Comparator.comparingLong(Absence::from))
-                        .toList()) {
+        for (var occupied : occupied.getOrDefault(scope, List.of())) {
             if (start + duration <= occupied.from()) break;
             if (start < occupied.until()) start = occupied.until();
         }
@@ -1243,7 +1242,7 @@ final class BatchProductionSchedule {
         if (scopedWork != wanted) return OptionalLong.empty();
         long end = start;
         for (var scope : p.labourScopes()) {
-            var finished = staff(p, scope.work(total) - scope.work(prior), start, deadline, scope.workers());
+            var finished = staff(p, scope.work(total) - scope.work(prior), start, deadline, crew.staff(p, scope.workers()));
             if (finished.isEmpty()) return OptionalLong.empty();
             end = Math.max(end, finished.getAsLong());
         }
@@ -1251,30 +1250,24 @@ final class BatchProductionSchedule {
     }
 
     OptionalLong staff(SupplyPlanner.Process p, long wanted, long start, long deadline) {
-        return staff(p, wanted, start, deadline, p.labourCapacity().keySet());
+        return staff(p, wanted, start, deadline, crew.staff(p));
     }
 
-    private OptionalLong staff(SupplyPlanner.Process p, long wanted, long start, long deadline, Set<String> eligible) {
+    private OptionalLong staff(SupplyPlanner.Process p, long wanted, long start, long deadline, ScheduleCrew.Staff staff) {
         if (wanted == 0 || p.labourCapacity().isEmpty()) return OptionalLong.of(start);
         var calendar = basis.haul().isPresent() && basis.local().containsKey(p.id())
                 ? Optional.<LabourCalendar>empty() : basis.labourCalendar();
         long end = start;
-        var people = new ArrayList<>(eligible);
-        people.sort(Comparator.<String>comparingInt(id -> eligibleProcesses.getOrDefault(id, 0))
-                .thenComparing(id -> id));
-        if (variant >= 2) Collections.reverse(people);
-        if (calendar.isEmpty() && basis.haul().isPresent()) people.sort(Comparator.comparingLong(id ->
-                Math.max(start, workerReady(id, p.id()))));
-        var spent = eligibilityUsed.computeIfAbsent(p.id(), k -> new TreeMap<>());
-        for (String person : people) {
+        int[] order = order(p, staff, start, calendar.isEmpty() && basis.haul().isPresent());
+        var spent = eligibilityUsed.get(p.id());
+        spent = spent == null ? new long[crew.names.length] : spent.clone();
+        eligibilityUsed.put(p.id(), spent);
+        for (int place : order) {
             budget.step();
-            long cap =
-                    Math.min(
-                            basis.labour().getOrDefault(person, 0L)
-                                    - workerUsed.getOrDefault(person, 0L),
-                            p.labourCapacity().get(person) - spent.getOrDefault(person, 0L));
-            long from = Math.max(start, workerReady(person, p.id()));
-            var absent = LabourCalendar.union(basis.absences().getOrDefault(person, List.of()));
+            int person = staff.people()[place];
+            long cap = Math.min(crew.labour[person] - workerUsed[person], staff.capacity()[place] - spent[person]);
+            long from = Math.max(start, crew.ready(person, workerAt[person], p.id()));
+            var absent = crew.absences.get(person);
             long until =
                     deadline == Long.MAX_VALUE
                             ? Math.min(
@@ -1298,19 +1291,50 @@ final class BatchProductionSchedule {
                         >= n) high = mid;
                 else low = mid + 1;
             }
-            workerUsed.merge(person, n, Math::addExact);
-            spent.merge(person, n, Math::addExact);
-            workerAt.put(person, low);
+            workerUsed[person] = Math.addExact(workerUsed[person], n);
+            spent[person] = Math.addExact(spent[person], n);
+            workerAt[person] = low;
             if (basis.haul().isPresent() && basis.local().containsKey(p.id())) {
                 var station = basis.haul().get().stations().get(basis.local().get(p.id()).scope());
-                if (station != null) positions.put(person, station);
+                if (station != null) positions[person] = station;
             }
             end = Math.max(end, low);
             wanted -= n;
             if (wanted == 0) return OptionalLong.of(end);
         }
-        blockedWorkers.addAll(eligible);
+        for (int person : staff.people()) blockedWorkers.add(crew.names[person]);
         return OptionalLong.empty();
+    }
+
+    /** Places of the staff in the order they are asked; where goods are carried, whoever is free first goes first. */
+    private int[] order(SupplyPlanner.Process process, ScheduleCrew.Staff staff, long start, boolean byReadiness) {
+        int count = staff.people().length;
+        int[] order = new int[count];
+        for (int place = 0; place < count; place++) order[place] = variant >= 2 ? count - 1 - place : place;
+        if (!byReadiness) return order;
+        long[] ready = new long[count];
+        // Insertion keeps the prior order of equals.
+        for (int next = 0; next < count; next++) {
+            int place = order[next], person = staff.people()[place];
+            long at = Math.max(start, crew.ready(person, workerAt[person], process.id()));
+            int slot = next;
+            while (slot > 0 && ready[slot - 1] > at) { ready[slot] = ready[slot - 1]; order[slot] = order[slot - 1]; slot--; }
+            ready[slot] = at; order[slot] = place;
+        }
+        return order;
+    }
+
+    /** Whether any of these people has given work to the process. */
+    boolean employs(String process, Set<String> people) {
+        var spent = eligibilityUsed.get(process);
+        if (spent != null) for (int person = 0; person < spent.length; person++)
+            if (spent[person] > 0 && people.contains(crew.names[person])) return true;
+        return false;
+    }
+    private Map<String, Long> workerTicks() {
+        var result = new TreeMap<String, Long>();
+        for (int person = 0; person < workerUsed.length; person++) if (workerUsed[person] > 0) result.put(crew.names[person], workerUsed[person]);
+        return result;
     }
 
     void resetConflictHints() {
@@ -1395,7 +1419,7 @@ final class BatchProductionSchedule {
                                 balance.stockDraw(),
                                 balance.localDraw(),
                                 balance.unallocatedSharedSupply(),
-                                workerUsed,
+                                workerTicks(),
                                 processWork)),
                 basis.costing()
                         .map(

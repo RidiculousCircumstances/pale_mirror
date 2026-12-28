@@ -50,12 +50,16 @@ public final class ExtractionTerrainFacts {
             if (!contains(bootstrap, position) && !retainedSurvey.test(position)) throw new IllegalArgumentException("geological exclusion has no declared baseline");
         COVERAGE.set(new CoverageProof(new java.lang.ref.WeakReference<>(bootstrap), new java.lang.ref.WeakReference<>(exclusions)));
     }
+    /** The state a survey holds for a place, as it was recorded. Searches of open ground read whole columns of these. */
+    public static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState> surveyed(FrontierBootstrap bootstrap, BlockPosition position) {
+        if (!bootstrap.bounds().contains(position)) return Optional.empty();
+        return bootstrap.terrain().surveyedTerrain().flatMap(terrain -> terrain.cellAt(position))
+                .flatMap(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell::observedState);
+    }
     public static Optional<KnownBlockGeometry.Sample<BlockExtraction.Block>> at(FrontierBootstrap bootstrap, BlockPosition position) {
         if (!bootstrap.bounds().contains(position)) return Optional.empty();
         if(bootstrap.terrain().surveyedTerrain().isPresent())
-            return bootstrap.terrain().surveyedTerrain().orElseThrow().cellAt(position)
-                    .flatMap(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell::observedState)
-                    .map(block->new KnownBlockGeometry.Sample<>(new BlockExtraction.Block(block.kind(),block.properties()),
+            return surveyed(bootstrap, position).map(block->new KnownBlockGeometry.Sample<>(new BlockExtraction.Block(block.kind(),block.properties()),
                             1L,KnownBlockGeometry.Sample.Permission.PUBLIC));
         var declared = GrayboxTerrainPlan.forLayout(bootstrap.ruleset().worldLayout(), bootstrap.terrain().baselineSupportY()).at(position);
         if (declared.isPresent()) {

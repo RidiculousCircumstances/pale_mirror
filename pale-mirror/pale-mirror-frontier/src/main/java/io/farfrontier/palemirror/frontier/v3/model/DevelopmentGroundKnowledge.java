@@ -54,6 +54,8 @@ public final class DevelopmentGroundKnowledge implements KnownBlockGeometry<Navi
         var supplement = surveys.get(new Region(position.x() >> 4, position.z() >> 4));
         if (supplement != null) return supplement.cellAt(position).flatMap(NavigationCell::observedState)
                 .map(block -> new Sample<>(block, 1L, permission));
+        if (state.bootstrap().terrain().surveyedTerrain().isPresent())
+            return ExtractionTerrainFacts.surveyed(state.bootstrap(), position).map(block -> new Sample<>(block, 1L, permission));
         return ExtractionTerrainFacts.at(state.bootstrap(), position)
                 .map(sample -> new Sample<>(new NavigationBlockState(sample.block().kind(), sample.block().properties()),
                         sample.revision(), permission));
