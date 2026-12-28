@@ -237,6 +237,8 @@ final class FrontierV3OwnedProductionAllocation {
         final ProductionSourceCatalog.Reader sourceCatalog = new ProductionSourceCatalog.Reader();
         final StoreAvailability storeAvailability = new StoreAvailability();
         long captureParityChecks, projectionParityChecks;
+        /** When the last full review began, not when it ended or was accepted. */
+        long domesticStartedTick;
         long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, prefixPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
@@ -1001,7 +1003,12 @@ final class FrontierV3OwnedProductionAllocation {
             var reasons = reviewReasons(home, economy, snapshot, tick, currentSupplyChanged, false, false, false, sourceInvalidated,
                     home.choice != null && tick >= home.choice.programme().expiresAt());
             String reason = reasons.preferredDomestic();
-            if (reason != null) start(level, environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, reason, false, reasons);
+            // People take and return things every second. Searching the whole plan again for each of them costs half a core
+            // per settlement and changes nothing that carrying out the accepted plan does not already see.
+            long routineAt = home.choice == null || home.nextAudit == 0 || home.acceptedBasis == null || !reasons.routine() ? tick
+                    : home.domesticStartedTick + bootstrap.ruleset().cadence().strategicReviewInterval();
+            if (tick < routineAt) FrontierV3ReviewWakeup.schedule(economy.owner, tick, OptionalLong.of(routineAt), ownerDeadline);
+            else if (reason != null) start(level, environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, reason, false, reasons);
         }
         if (invocationBefore == home.invocation) observeBlockedDomestic(level, home, economy, snapshot, tick, currentSupplyChanged, sourceInvalidated);
         else home.lastBlockedReview = "";
@@ -1581,6 +1588,7 @@ final class FrontierV3OwnedProductionAllocation {
                     var preparation = new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration), currentSupplyStage, false, scope, completion);
                     home.preparations.put(purpose, preparation);
                     if (purpose == OwnedProductionDemand.Purpose.DOMESTIC) {
+                        home.domesticStartedTick = snapshot.input().tick();
                         home.fullReviewPending = currentSupplyStage;
                         home.fullReviewOrigin = currentSupplyStage ? FrontierV3ReplanEvidence.FullReviewOrigin.CURRENT_SUPPLY_STARTED : FrontierV3ReplanEvidence.FullReviewOrigin.NONE;
                         home.fullReviewOriginTick = currentSupplyStage ? snapshot.input().tick() : -1;

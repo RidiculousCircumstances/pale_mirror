@@ -35,6 +35,11 @@ final class FrontierV3ReplanEvidence {
             return optional ? "OPTIONAL_REFINEMENT" : reconsider ? "RECONSIDER" : basisChanged ? "BASIS_CHANGED"
                     : audit ? "AUDIT_DUE" : noAssessment ? "NO_ASSESSMENT" : null;
         }
+        /** The accepted plan still holds and is carried out step by step; only small facts moved or its turn came round.
+         * Such a review may wait for its interval. Lost sources, an expired plan or a missing assessment may not. */
+        boolean routine() {
+            return !currentSupply && !optional && !reconsider && !noAssessment && !preparation && !sourceLost && !expired && (basisChanged || audit);
+        }
         Set<Cause> all() {
             var result = EnumSet.noneOf(Cause.class);
             if (currentSupply) result.add(Cause.CURRENT_SUPPLY_CHANGED);

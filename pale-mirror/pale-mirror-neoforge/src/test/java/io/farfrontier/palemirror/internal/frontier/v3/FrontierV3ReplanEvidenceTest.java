@@ -22,6 +22,17 @@ class FrontierV3ReplanEvidenceTest {
         assertEquals(reasons.all(), unresolved.all());
         assertEquals(Set.of(FrontierV3ReplanEvidence.Cause.SOURCE_LOST), unresolved.notEvaluated());
     }
+    @Test void onlySmallChangesUnderAnAcceptedPlanMayWaitForTheirTurn() {
+        assertTrue(reasons(true, false, false, false, false).routine(), "somebody took a tool");
+        assertTrue(reasons(false, true, false, false, false).routine(), "the regular audit");
+        assertFalse(reasons(false, false, false, false, false).routine(), "nothing to review");
+        assertFalse(reasons(true, false, true, false, false).routine(), "no assessment yet");
+        assertFalse(reasons(true, false, false, true, false).routine(), "a source was lost");
+        assertFalse(reasons(true, true, false, false, true).routine(), "the plan has run out");
+    }
+    private static FrontierV3ReplanEvidence.Reasons reasons(boolean basis, boolean audit, boolean noAssessment, boolean sourceLost, boolean expired) {
+        return new FrontierV3ReplanEvidence.Reasons(false, false, false, basis, audit, noAssessment, false, false, false, false, sourceLost, expired, true);
+    }
     @Test void changedSequenceAndStepIdentifierAloneAreNotChangedTerms() {
         var old = plan(1, "lot:first", "station:a", 3);
         var next = plan(2, "lot:next", "station:a", 3);
