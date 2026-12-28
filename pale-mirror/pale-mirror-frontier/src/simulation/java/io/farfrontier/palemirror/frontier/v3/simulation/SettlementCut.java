@@ -97,6 +97,9 @@ final class SettlementCut extends SettlementWork {
     @Override Optional<SurfaceAnchor> goal() { return job().goal(); }
     @Override Optional<MovementOrder> movementOrder() { return job().movementOrder(); }
     @Override Optional<ShipmentEndpoint> toolSource() { return Optional.of(job().toolClaim().source()); }
+    @Override List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry) {
+        return gathererPassages(geometry, job().returnTo(), Optional.of(job().toolReturn()), job().delivery());
+    }
     @Override Optional<ResidentAuthorityState.Grant> grant() { return job().activeGrant(person()); }
     @Override boolean openStock() { return job().stock().isPresent(); }
 

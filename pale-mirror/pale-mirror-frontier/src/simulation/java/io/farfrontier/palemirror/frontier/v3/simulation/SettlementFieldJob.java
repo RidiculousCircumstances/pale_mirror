@@ -38,6 +38,9 @@ final class SettlementFieldJob extends SettlementWork {
     @Override Optional<SurfaceAnchor> goal() { return job().goal(); }
     @Override Optional<MovementOrder> movementOrder() { return job().movementOrder(); }
     @Override Optional<ShipmentEndpoint> toolSource() { return job().equipment().map(value -> value.claim().source()); }
+    @Override List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry) {
+        return gathererPassages(geometry, job().returnTo(), job().equipment().map(value -> value.returning().endpoint()), job().delivery());
+    }
     @Override Optional<ResidentAuthorityState.Grant> grant() { return job().activeGrant(person()); }
     @Override boolean openStock() { return job().stock().isPresent(); }
     @Override void wake(String reason) {

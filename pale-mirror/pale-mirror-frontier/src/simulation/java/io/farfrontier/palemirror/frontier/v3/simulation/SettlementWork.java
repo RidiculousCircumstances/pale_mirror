@@ -38,6 +38,15 @@ abstract class SettlementWork {
     abstract void wake(String reason);
     /** Private service passages of the retained job, beyond its tool source. */
     List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry) { return List.of(); }
+    /** The doors a gatherer may use, as on the server: its place of return, where the tool goes back, and the store that takes its load. */
+    protected final List<KnownPedestrianRouteKnowledge.SettlementPassage> gathererPassages(FrontierWorldState geometry, SurfaceAnchor returnTo,
+            Optional<ShipmentEndpoint> toolReturn, Optional<ActorContainerItemOrder> delivery) {
+        var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, opening.state.home, returnTo));
+        toolReturn.ifPresent(place -> known.addAll(ShipmentEndpointComposition.passages(geometry, place)));
+        delivery.flatMap(order -> opening.port(order.containerEndpoint().containerId()).container().storage())
+                .ifPresent(store -> known.addAll(ShipmentEndpointComposition.passages(geometry, store.endpoint())));
+        return known;
+    }
 
     protected final ResidentAuthorityState person() { return opening.person(actor).authority(); }
     protected final ActorBodyOwnerState body() { return opening.person(actor).body(); }
