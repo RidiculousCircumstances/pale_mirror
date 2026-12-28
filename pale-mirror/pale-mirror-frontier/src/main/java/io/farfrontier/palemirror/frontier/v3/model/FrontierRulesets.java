@@ -371,7 +371,7 @@ public final class FrontierRulesets {
     public static FrontierRuleset withSownFields(FrontierRuleset base, String id) {
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(),
-                base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade().withSupplyPlanning(base.goodsTrade().supplyPlanning().reservingInputs(base.residentLife().dayTicks()).spacingPlans(300)), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade().withSupplyPlanning(base.goodsTrade().supplyPlanning().reservingInputs(base.residentLife().dayTicks())), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
                 base.execution(), base.production(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().keepingFieldSown()), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
