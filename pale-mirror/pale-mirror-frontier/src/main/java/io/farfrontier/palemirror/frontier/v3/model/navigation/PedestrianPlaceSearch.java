@@ -161,7 +161,10 @@ final class PedestrianPlaceSearch {
             }
             if (search == null) {
                 graph = new AsGraphUnion<>(places.graph, attachments);
-                var allowed = new MaskSubgraph<>(graph, refused::contains, excluded::contains);
+                // The filtered view streams every neighbour set. A first attempt has refused nothing yet, and every later
+                // refusal restarts the search, so the plain graph gives the same neighbours in the same order.
+                var allowed = refused.isEmpty() && excluded.isEmpty() ? graph
+                        : new MaskSubgraph<>(graph, refused::contains, excluded::contains);
                 search = new ClosestFirstIterator<>(allowed, start); search.setCrossComponentTraversal(false);
             }
             if (reconstructing) {

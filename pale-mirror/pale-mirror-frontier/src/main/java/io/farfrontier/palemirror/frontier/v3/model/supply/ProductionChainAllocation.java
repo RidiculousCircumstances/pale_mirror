@@ -587,7 +587,11 @@ public final class ProductionChainAllocation {
                     List.of(), prefix.expenditure().orElseThrow(), incumbentFeasible, productionMinima);
         }
         @Override public boolean equals(Object other) { return other instanceof PortfolioProblem problem && key.equals(problem.key); }
-        @Override public int hashCode() { return key.hashCode(); }
+        private int hash; // computed once: the problem is immutable
+        @Override public int hashCode() {
+            if (hash == 0) hash = key.hashCode();
+            return hash;
+        }
         public Map<String, Long> maximum() {
             var result = new TreeMap<String, Long>();
             requests.forEach(request -> result.put(request.item(), Math.addExact(request.maximum(), fixedConsumer.getOrDefault(request.item(), 0L))));

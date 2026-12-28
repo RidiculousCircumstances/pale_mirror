@@ -79,6 +79,14 @@ public final class SupplyPlanner {
                           Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases,
                           Optional<FiniteProductionCapacity> finite, List<FiniteProductionCapacity.Limit> labourLimits,
                           List<LabourScope> labourScopes) {
+        /** Planner lookups hash whole captured problems thousands of times in one review. Ids are unique within a problem,
+         * so the short facts tell processes apart; equality still compares everything. */
+        @Override public int hashCode() {
+            int hash = id.hashCode();
+            hash = 31 * hash + Long.hashCode(availableFuelTicks);
+            hash = 31 * hash + Long.hashCode(firstOutputDelayTicks);
+            return 31 * hash + maximumBatches;
+        }
         public record LabourScope(Set<String> workers, List<FiniteProductionCapacity.Limit> cumulative) {
             public LabourScope {
                 workers = Set.copyOf(workers); cumulative = List.copyOf(cumulative);
