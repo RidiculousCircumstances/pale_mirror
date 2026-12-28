@@ -259,6 +259,31 @@ class LogisticsOwnerWorkTest {
         assertTrue(result.stock().isEmpty());
         assertEquals(4, stock.resources().totalQuantity(HOME, iron));
     }
+    @Test void aPickupOutlivesTheOrderThatCausedItOnlyWhileThePlanKeepsItsAllotment() {
+        String iron = "minecraft:iron_ingot"; var economy = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var before = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:order-replaced"));
+        var place = (ActorContainerItemOrder.Portion.Fungible) ((LogisticsJob.Materials) before.cargo()).trip().place().portion();
+        var input = (ResourceCustody.Container) place.destinationCustody();
+        var source = (ResourceCustody.Container) ((ActorContainerItemOrder.Portion.Fungible) ((LogisticsJob.Materials) before.cargo()).trip().take().portion()).sourceCustody();
+        var producer = before.requester(); var step = new SubjectId("lot:closed-order");
+        var use = new EconomicResourceUse(step, producer, input, iron);
+        var closed = new DeliveryObligation(new OwnerIntentReference(producer, step, 7), DeliveryObligation.Role.INPUT, iron, place.quantity());
+        var recipe = FrontierRulesets.installed("frontier-v3-natural-resources-r41").production().recipes().getFirst().id();
+        var kept = new SettlementProductionPlan.Step(step, producer, recipe, SettlementProductionPlan.Phase.RESTOCK, input, Optional.empty(),
+                Map.of(iron, place.quantity()), Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of());
+        for (boolean retained : List.of(true, false)) {
+            var plan = new SettlementProductionPlan(economy, 1, Set.of(source.containerId()), Set.of(iron), retained ? List.of(kept) : List.of(), Map.of(),
+                    List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                    retained ? List.of(new SettlementProductionPlan.Allocation(step, true, Map.of(iron, (long) place.quantity()), Map.of())) : List.of());
+            var stock = stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+            assertEquals(Optional.of(false), stock.allocations().currentIntent(closed.consumer()), "the causing order itself is over");
+            var courier = before.allocated(use).forObligation(Optional.of(closed));
+            var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+            var result = review(state, input(ACTOR, authority(ACTOR, true), stock, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+            assertEquals(retained ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.CLEARING, result.jobs().get(ACTOR).phase());
+            assertEquals(retained, result.stock().isPresent(), "a kept allotment proceeds to its stock loan");
+        }
+    }
     private static LogisticsReview.Input withClearance(LogisticsReview.Input input, Optional<SurfaceAnchor> clearance) {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
                 input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(),

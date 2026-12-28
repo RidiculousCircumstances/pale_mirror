@@ -266,7 +266,8 @@ final class SettlementCourier extends SettlementWork {
             if (next == null || next.phase() != job.phase() || !next.stop().equals(job.stop())) {
                 audit.add(Map.of("tick", now, "courier", actor.value(), "request", job.request().value(),
                         "phase", next == null ? "RETIRED" : next.phase().name(), "revision", opening.logistics.revision(),
-                        "serving", next == null ? "" : next.request().value()));
+                        "serving", next == null ? "" : next.request().value(),
+                        "abandoned", next != null && next.phase() == LogisticsJob.Phase.CLEARING && job.pendingPickup() ? abandoned(job, receiving) : ""));
                 reachable = null;
             }
             if (next == null) host.retired(this);
@@ -280,5 +281,20 @@ final class SettlementCourier extends SettlementWork {
             travel();
             host.published();
         }
+    }
+    /** What the plan still holds for a pickup that was given up at the source. */
+    private String abandoned(LogisticsJob job, Receiving receiving) {
+        if (!(job.cargo() instanceof LogisticsJob.Materials material)) return "EXACT";
+        var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion(); var allocations = owners.stock().allocations(); var use = job.economicUse();
+        String mandate = use.map(value -> allocations.retainsDelivery(value) ? "HELD" : "ENDED").orElse("NONE");
+        String current = use.flatMap(value -> allocations.plan().flatMap(plan -> plan.step(value.producer())).map(step -> step.phase() + ":"
+                + allocations.available(portion.itemKind(), Optional.of(new EconomicResourceUse(step.id(), value.producer(), value.destination(), value.item()))))).orElse("-");
+        return mandate + " wanted=" + portion.quantity() + " allowed=" + allocations.pickupLimit(portion.sourceCustody(), portion.itemKind(), use)
+                + " free=" + allocations.available(portion.itemKind(), Optional.empty())
+                + " atSource=" + owners.stock().resources().unclaimedQuantity(portion.sourceAccountId(), opening.state.home, portion.itemKind()) + " current=" + current
+                + " refusedByReceiver=" + receiving.unavailable() + " lotsThere=" + FungibleResourceCustodySupport.canUseUnclaimed(owners.stock().resources(),
+                    new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))
+                + (material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint port ? " room=" + capacity(port.containerId(), image(port.containerId()))
+                    .remaining(owners.stock().resources(), (ResourceCustody.Container) ((ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion()).destinationCustody(), portion.itemKind()) : "");
     }
 }

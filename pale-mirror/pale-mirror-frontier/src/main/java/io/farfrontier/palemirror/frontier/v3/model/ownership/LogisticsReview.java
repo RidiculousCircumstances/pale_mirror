@@ -286,7 +286,9 @@ public final class LogisticsReview {
             if (arrived(input, job.target())) return changed(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE), state.stock()));
             return awaiting(input.body().body().owner(), WaitReason.MOVEMENT);
         }
-        if (job.pendingPickup() && job.obligation().filter(value -> value.role() == DeliveryObligation.Role.INPUT || value.role() == DeliveryObligation.Role.FUEL)
+        // The order that caused a trip may close while its courier walks. The accepted plan still
+        // keeps that cargo's allotment, and only the allotment, checked above, decides the pickup.
+        if (job.pendingPickup() && job.economicUse().isEmpty() && job.obligation().filter(value -> value.role() == DeliveryObligation.Role.INPUT || value.role() == DeliveryObligation.Role.FUEL)
                 .flatMap(value -> stock.allocations().currentIntent(value.consumer())).filter(currentIntent -> !currentIntent).isPresent())
             return changed(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
