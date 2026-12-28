@@ -39,15 +39,25 @@ final class SettlementRun {
         boolean restaff;
         boolean reviewing;
         boolean updated;
+        boolean gathering;
+        TurnQueue.Delivery gather;
+        long began;
         TurnQueue.Delivery review;
         TurnQueue.Delivery staff;
-        void changed() {
+        /** The accepted plan is missing, refused or no longer fits: the next review starts now. */
+        void review() {
             if (reviewing) {
                 updated = true;
                 return;
             }
             reviewing = true;
+            gathering = false;
             review.run();
+        }
+        /** The facts moved on but the accepted plan stays valid: the shared rule sets when it is reviewed. */
+        void changed() {
+            if (reviewing) updated = true;
+            else if (!gathering) gather.run();
         }
     }
 
@@ -222,7 +232,7 @@ final class SettlementRun {
                         council.updated = false;
                         council.changed();
                     } else queue.post(Math.addExact(queue.dispatch().tick(), rules.cadence().strategicReviewInterval()),
-                            TurnQueue.Lane.REVIEW, "economy/incomplete", council::changed);
+                            TurnQueue.Lane.REVIEW, "economy/incomplete", council::review);
                     return;
                 }
                 if (answer.isEmpty()) {
@@ -239,7 +249,7 @@ final class SettlementRun {
                         facts.put("stale", Map.of("gate", gate, "capturedAt", input.tick(), "tick", at));
                         council.reviewing = false;
                         council.updated = false;
-                        council.changed();
+                        council.review();
                         return;
                     }
                     var execution = ProductionAdoption.project(input, couriers, current, opening.logistics.deliveries(), market, demand);
@@ -352,7 +362,7 @@ final class SettlementRun {
                         allocation.put("stock", owners.stock().revision());
                         allocation.put("staffedAt", queue.dispatch().tick());
                         allocation.put("capturedAt", plan.capturedAt());
-                        if (next.production().isEmpty()) council.changed();
+                        if (next.production().isEmpty()) council.review();
                         else {
                             queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "forestry/allocation", council.felling::begin);
                             queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "cultivation/allocation", council.sowing::begin);
@@ -381,7 +391,25 @@ final class SettlementRun {
                 council.mines.state(), queue.dispatch().tick());
         council.board = new SettlementBoard(opening, owners, council.fields, council.forest, council.mines);
         council.felling = new SettlementFelling(queue, opening, owners, council.forest, turns);
-        council.review = () -> new Portfolio(owners.economy()).resumeLater();
+        council.began = -rules.goodsTrade().supplyPlanning().planSpacingTicks();
+        council.review = () -> {
+            council.began = queue.dispatch().tick();
+            new Portfolio(owners.economy()).resumeLater();
+        };
+        council.gather = () -> {
+            long now = queue.dispatch().tick();
+            long due = rules.goodsTrade().supplyPlanning().nextPlanAt(council.began, now);
+            if (due <= now) {
+                council.review();
+                return;
+            }
+            council.gathering = true;
+            queue.post(due, TurnQueue.Lane.REVIEW, "economy/gathered", () -> {
+                if (!council.gathering) return;
+                council.gathering = false;
+                council.changed();
+            });
+        };
         council.extraction = new SettlementDigging(queue, opening, owners, council.mines, turns, council::changed);
         council.sowing = new SettlementSowing(queue, opening, owners, council.forest, council.fields, council.mines, turns);
         council.staff = () -> {
