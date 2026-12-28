@@ -1713,6 +1713,8 @@ public final class SettlementManufacturing {
             var targets = new HashMap<String, Long>();
             rules().goodsTrade().supplyPlanning().fuelPerResident().forEach((fuel, count) -> targets.put(fuel, Math.multiplyExact((long) count, living.size())));
             targets.put(FoodCatalog.BREAD, bread);
+            long grain = HouseholdFoodDemand.grainReserve(rules(), living, tick);
+            if (grain > 0) targets.put("minecraft:wheat", grain);
             targets.put(rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock));
             targets.put(GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());
             return Map.copyOf(targets);
