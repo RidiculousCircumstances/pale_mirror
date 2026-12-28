@@ -43,6 +43,8 @@ final class FrontierV3WorkPresentation {
         STAMPS.put(worker,new Stamp(body.epoch(),sequence,now+DURATION,gesture));
         send(level,worker,new ResidentWorkGesturePayload(worker.getId(),worker.getUUID(),body.epoch(),sequence,gesture,DURATION));return true;
     }
+    /** Cues sent to this body so far; read only. */
+    static long sequence(Mob worker){var p=STAMPS.get(worker);return p==null?0:p.sequence();}
     static void clear(Mob worker){
         LABOUR.remove(worker);
         var prior=STAMPS.get(worker);if(prior==null || prior.gesture()==ResidentWorkGesture.CLEAR)return;
