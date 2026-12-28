@@ -74,7 +74,7 @@ public final class ProductionMaintenanceReview {
                 && claim.activity().target().equals(job.admission().target())
                 && claim.activity().activity().owner().equals(job.admission().activity().owner());
         boolean reserving = pending instanceof ExactEquipmentChange.Reserve;
-        boolean rejected = pending != null && input.equipmentRejected().filter(pending::equals).isPresent();
+        boolean rejected = pending != null && (input.equipmentRejected().filter(pending::equals).isPresent() || item.claimLost(pending));
         if (reserving && !owns) {
             // A superseded reply must not release another borrower's item.
             if (rejected || item.acceptedSequences().getOrDefault(pending.operation().producer(), 0L) >= pending.operation().sequence())

@@ -133,6 +133,8 @@ public final class ForestryWorkReview {
         }
         if (job.phase() == ForestryJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
             return change(input, job.transition(ForestryJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick));
+        if (job.phase() == ForestryJob.Phase.RESERVING_TOOL && tool.claimLost(job.toolClaim()))
+            return change(input, job.transition(ForestryJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
         if (job.phase() == ForestryJob.Phase.RELEASE_TOOL && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(ForestryJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
         if (!authority.alive()) {

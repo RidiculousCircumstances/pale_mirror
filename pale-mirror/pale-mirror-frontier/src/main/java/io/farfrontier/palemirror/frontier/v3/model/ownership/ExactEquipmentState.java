@@ -194,6 +194,11 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 && reservation.filter(loan->loan.operation().equals(closed.observed().request().reservation())).isPresent()
                 && closed.observed().request().successor().equals(lastItem)).isPresent();
     }
+    /** Another activity changed this tool after the claim was written, so the claim can never be accepted. */
+    public boolean claimLost(ExactEquipmentChange request) {
+        return request instanceof ExactEquipmentChange.Reserve claim && revision > claim.expectedRevision()
+                && !reservation.equals(Optional.of(claim));
+    }
     public boolean retired(){return groundLoss.retired() || groundPickup.retired();}
     public Optional<ExactItemStack> currentItem(){return retired()?Optional.empty():Optional.of(lastItem);}
     /** Historical image is not a resurrectable live stack after a proven loss. */

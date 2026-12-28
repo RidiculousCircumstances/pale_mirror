@@ -56,6 +56,22 @@ class AbandonedMiningToolReturnTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10, Optional.empty()));
         }
     }
+    @Test void aToolClaimLostToAnotherActivityEndsTheVisitInsteadOfWaitingForever() {
+        var f = new Fixture();
+        assertTrue(f.review(MiningJob.Phase.RESERVING_TOOL, f.tool, Optional.of(f.claim)).isEmpty(), "an unanswered claim still waits");
+        var reserved = f.tool.apply(f.claim);
+        assertEquals(MiningJob.Phase.TO_TOOL, f.review(MiningJob.Phase.RESERVING_TOOL, reserved, Optional.of(f.claim)).orElseThrow().next().orElseThrow().phase());
+        var other = new ExactEquipmentChange.Reserve(f.tool.owner(), new OwnerOperationId(f.mine, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 2),
+                0, f.tool.item(), f.acquire, f.endpoint);
+        var taken = f.tool.apply(other);
+        assertTrue(taken.claimLost(f.claim));
+        assertThrows(IllegalArgumentException.class, () -> taken.apply(f.claim));
+        var next = f.review(MiningJob.Phase.RESERVING_TOOL, taken, Optional.of(f.claim)).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.CLEARING, next.phase());
+        assertTrue(next.toolRequest().isEmpty());
+        assertTrue(f.review(MiningJob.Phase.DRAIN, taken, Optional.of(f.claim)).orElseThrow().next().orElseThrow().toolRequest().isEmpty());
+    }
+
     @Test void freshToolRouteRefusalReleasesAnUnissuedLoanWithoutInventingACut() {
         var f = new Fixture(); var reserved = f.tool.apply(f.claim);
         var job = new MiningJob(f.acquire, MiningJob.Phase.TO_TOOL, f.claim, f.endpoint, new InventoryCustody.ContainerSlot(f.endpoint.containerId(), 0),

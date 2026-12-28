@@ -155,7 +155,12 @@ abstract class SettlementWork {
         return new ColdContainerCapacity(controller, owners.stock().sources().containers().get(id), store.compartmentLayout(), inventory.slots().keySet());
     }
 
+    /** A claim that lost the tool to another activity changes nothing; the job's own review then gives the tool up. */
     protected final void exact(ExactEquipmentChange event) {
+        if (item().claimLost(event)) {
+            audit.add(Map.of("tick", queue.dispatch().tick(), "event", "TOOL_CLAIM_LOST", "actor", actor.value(), "implement", implement.value()));
+            return;
+        }
         var effect = item().apply(event);
         opening.tools.put(implement, effect);
         audit.add(Map.of("tick", queue.dispatch().tick(), "event", event.getClass().getSimpleName(), "implement", implement.value(),

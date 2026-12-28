@@ -493,6 +493,8 @@ public final class CultivationWorkReview {
         }
         if (job.phase() == CultivationJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
             return peerChange(job, Optional.of(job.transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));
+        if (job.phase() == CultivationJob.Phase.RESERVING_TOOL && tool.claimLost(job.toolClaim()))
+            return peerChange(job, Optional.of(job.transition(CultivationJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
         if (job.phase() == CultivationJob.Phase.RELEASE_TOOL && job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Release released
                 && tool.acceptedSequences().getOrDefault(state.owner(), 0L) >= released.operation().sequence()
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())

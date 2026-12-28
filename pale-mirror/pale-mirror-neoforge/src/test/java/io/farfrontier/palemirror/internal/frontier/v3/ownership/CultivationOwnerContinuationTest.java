@@ -506,6 +506,20 @@ class CultivationOwnerContinuationTest {
         assertEquals(claim.operation(), release.reservation());
         assertEquals(claim.expectedItem(), stored.apply(release).item());
     }
+    @Test void aHoeClaimLostToAnotherActivityEndsTheVisitInsteadOfWaitingForever() {
+        var f = fixture(); var claim = f.job().toolClaim();
+        var job = f.job().transition(CultivationJob.Phase.RESERVING_TOOL, Optional.of(claim), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .opened(job.admission()).completed();
+        var free = ExactEquipmentState.fresh(claim.target(), claim.expectedItem(), f.resources().tool().permittedUses());
+        var other = new ExactEquipmentChange.Reserve(claim.target(), new OwnerOperationId(claim.operation().producer(), claim.operation().kind(),
+                claim.operation().sequence() + 1), claim.expectedRevision(), claim.expectedItem(), claim.activity(), claim.source());
+        assertTrue(CultivationWorkReview.settlePeers(state, job, authority, free, f.resources().stock(), 3).isEmpty(), "an unanswered claim still waits");
+        var lost = CultivationWorkReview.settlePeers(state, job, authority, free.apply(other), f.resources().stock(), 3).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.CLEARING, lost.phase());
+        assertTrue(lost.toolRequest().isEmpty());
+    }
     @Test void aWithdrawnFieldAssignmentReleasesAnUncollectedHoeWithoutWalkingToIt() {
         cancelledBeforePickup(false, CultivationJob.Phase.TO_TOOL);
     }

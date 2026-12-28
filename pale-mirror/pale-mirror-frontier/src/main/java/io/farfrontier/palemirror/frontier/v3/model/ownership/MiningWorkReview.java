@@ -118,11 +118,13 @@ public final class MiningWorkReview {
         // its owner publication settles it. A late Reserve must not outlive
         // the draining job that is still responsible for releasing it.
         if (job.phase() == MiningJob.Phase.DRAIN && job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Reserve reserve) {
-            if (!tool.reservation().equals(Optional.of(reserve))) return Optional.empty();
+            if (!tool.reservation().equals(Optional.of(reserve)) && !tool.claimLost(reserve)) return Optional.empty();
             return change(input, job.transition(job.phase(), Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick));
         }
         if (job.phase() == MiningJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
             return change(input, job.transition(MiningJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick));
+        if (job.phase() == MiningJob.Phase.RESERVING_TOOL && tool.claimLost(job.toolClaim()))
+            return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
         if (job.phase() == MiningJob.Phase.RELEASE_TOOL && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
         if (!authority.alive()) {

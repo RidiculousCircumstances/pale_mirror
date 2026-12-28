@@ -26,7 +26,7 @@ final class ProductionEquipmentReview {
             var closed = item.coldUse().last().filter(value -> value.request().equals(transfer)).orElse(null);
             if (closed != null) return Optional.of(transferred(job, item, transfer.source().direction(), closed.applied(), tick));
         }
-        if (pending != null && input.equipmentRejected().filter(pending::equals).isPresent() && !item.nativePending()) {
+        if (pending != null && (input.equipmentRejected().filter(pending::equals).isPresent() || item.claimLost(pending)) && !item.nativePending()) {
             if (pending instanceof ExactEquipmentChange.Reserve)
                 return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()),
                         job.maintenance().isPresent() ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.WORK, tick));

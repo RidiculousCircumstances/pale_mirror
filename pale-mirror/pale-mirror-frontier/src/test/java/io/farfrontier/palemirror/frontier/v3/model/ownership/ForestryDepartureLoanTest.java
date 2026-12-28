@@ -109,6 +109,40 @@ class ForestryDepartureLoanTest {
         }
     }
 
+    @Test void aToolClaimLostToAnotherActivityEndsTheVisitInsteadOfWaitingForever() {
+        var f = new Fixture();
+        var claim = f.job.toolClaim();
+        var job = f.job.transition(ForestryJob.Phase.RESERVING_TOOL, Optional.of(claim), f.job.work(),
+                Optional.empty(), Optional.empty(), Optional.empty(), 5);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(),
+                new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+        var other = new ExactEquipmentChange.Reserve(claim.target(), new OwnerOperationId(f.forest, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 2),
+                0, claim.expectedItem(), new Fixture(1, new SubjectId("resident:faster")).acquire, claim.source());
+
+        assertTrue(reviewClaim(f, state, job, stock, 0, Optional.empty()).isEmpty(), "an unanswered claim still waits");
+        assertEquals(ForestryJob.Phase.TO_TOOL, reviewClaim(f, state, job, stock, 1, Optional.of(claim)).orElseThrow()
+                .apply(state).jobs().get(PERSON).phase());
+        for (var holder : List.of(Optional.of(other), Optional.<ExactEquipmentChange.Reserve>empty())) {
+            var next = reviewClaim(f, state, job, stock, 1, holder).orElseThrow().apply(state).jobs().get(PERSON);
+            assertEquals(ForestryJob.Phase.CLEARING, next.phase());
+            assertTrue(next.toolRequest().isEmpty());
+        }
+    }
+
+    private static Optional<ForestryOwnerState.JobChanged> reviewClaim(Fixture f, ForestryOwnerState state, ForestryJob job,
+            ResourceStockState stock, long revision, Optional<ExactEquipmentChange.Reserve> holder) {
+        var t = f.tool;
+        var tool = new ExactEquipmentState(t.owner(), t.item(), revision, t.permittedUses(), Map.of(f.forest, 2L),
+                holder, holder.map(ExactEquipmentChange.class::cast), t.transfer(), t.lastSettled(), t.meleeUse(), t.death(),
+                t.rangedUse(), t.groundPickup(), t.playerToss(), t.groundLoss(), t.containerMove(), t.actorDrop(), t.coldUse(), t.lastWork());
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        return ForestryWorkReview.review(state, RULES, new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), false, true, 10, Optional.empty(), false));
+    }
+
     @Test void completedCutWaitsForExitWithoutBorrowingTheSharedStockSlot() {
         var f = new Fixture();
         var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(),

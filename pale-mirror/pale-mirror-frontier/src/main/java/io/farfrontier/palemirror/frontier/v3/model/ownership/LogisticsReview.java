@@ -445,7 +445,7 @@ public final class LogisticsReview {
             var closed = item.coldUse().last().filter(value -> value.request().equals(transfer)).orElse(null);
             if (closed != null) return OwnerReviewOutcome.changed(exactTransferred(job, cargo, item, transfer.source().direction(), closed.applied()));
         }
-        if (request != null && input.equipmentRejected().equals(Optional.of(request)) && !item.nativePending())
+        if (request != null && (input.equipmentRejected().equals(Optional.of(request)) || item.claimLost(request)) && !item.nativePending())
             return OwnerReviewOutcome.changed(job.cargo(cargo.progress(request instanceof ExactEquipmentChange.Reserve ? Optional.empty() : cargo.reservation(), Optional.empty()),
                     request instanceof ExactEquipmentChange.Reserve ? LogisticsJob.Phase.CLEARING : job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION));
         if (request != null) return awaiting(item.owner(), WaitReason.EQUIPMENT_PUBLICATION);

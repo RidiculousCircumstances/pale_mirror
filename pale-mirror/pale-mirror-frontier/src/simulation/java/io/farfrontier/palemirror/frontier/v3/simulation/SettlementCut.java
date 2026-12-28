@@ -302,11 +302,7 @@ final class SettlementCut extends SettlementWork {
             var requestTool = forest.state().jobs().get(actor).toolRequest().orElseThrow();
             queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "equipment/reserve", () -> {
                 turns.add(queue.dispatch());
-                var actual = opening.tools.get(implement).apply(requestTool);
-                opening.tools.put(implement, actual);
-                audit.add(Map.of("tick", queue.dispatch().tick(), "exact", implement.value(),
-                        "equipmentRevision", actual.revision(), "custody", actual.item().custody(),
-                        "reserved", actual.reservation().isPresent()));
+                exact(requestTool);
                 wake("forestry/tool-reserved");
                 answered.run();
             });
