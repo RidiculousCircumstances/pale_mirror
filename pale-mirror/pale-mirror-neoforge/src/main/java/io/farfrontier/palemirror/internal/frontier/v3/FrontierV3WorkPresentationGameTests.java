@@ -41,9 +41,15 @@ public final class FrontierV3WorkPresentationGameTests {
                 deadline[0] = level.getGameTime() + 40;
                 FrontierV3WorkPresentation.work(actor, ResidentWorkGesture.CULTIVATE, crop, deadline[0]);
             }
+            if (now == 24) {
+                actor.setYRot(180);
+                FrontierV3WorkPresentation.work(actor, ResidentWorkGesture.CULTIVATE, actor.position().add(.04, .5, .02), deadline[0]);
+            }
             if (now > 10 && level.getGameTime() < deadline[0]) {
                 helper.assertTrue(FrontierV3WorkPresentation.active(actor), "accepted labour stays visible until its deadline");
-                helper.assertTrue(actor.getXRot() > 10, "a worker looks down at the crop: " + actor.getXRot());
+                helper.assertTrue(actor.getXRot() > 10 && actor.getXRot() <= actor.getMaxHeadXRot() + .01f, "a worker looks down at the crop: " + actor.getXRot());
+                if (now > 25) helper.assertTrue(Math.abs(Mth.wrapDegrees(actor.getYRot() - 180)) < 1 && Math.abs(actor.getXRot() - actor.getMaxHeadXRot()) < 1,
+                        "a crop underfoot keeps the heading and one steady look: " + actor.getYRot() + "/" + actor.getXRot());
             }
             if (now == 60) {
                 helper.assertTrue(!FrontierV3WorkPresentation.active(actor), "finished labour retires its cue");

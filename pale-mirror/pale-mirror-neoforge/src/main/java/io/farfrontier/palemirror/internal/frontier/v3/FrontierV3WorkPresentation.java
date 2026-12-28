@@ -9,6 +9,7 @@ import java.util.*;
 final class FrontierV3WorkPresentation {
     // Six native ticks match vanilla's ordinary arm-swing duration, not a work-rate rule.
     static final int DURATION=6;
+    private static final double UNDERFOOT=.35;
     private record Stamp(long epoch,long sequence,long until,ResidentWorkGesture gesture){}
     private static final Map<Mob,Stamp> STAMPS=new WeakHashMap<>();
     /** One accepted stretch of labour. Owners visit a worker on change, not every tick, so the gesture repeats here. */
@@ -28,9 +29,14 @@ final class FrontierV3WorkPresentation {
     }
     /** Rotation only, at the work owner's exact target; never movement or work credit. */
     static void face(Mob worker,net.minecraft.world.phys.Vec3 target){
-        worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,target);
-        worker.setYBodyRot(worker.getYRot());worker.setYHeadRot(worker.getYRot());
-        worker.getLookControl().setLookAt(target);
+        var eye=worker.getEyePosition();double dx=target.x-eye.x,dz=target.z-eye.z,across=Math.sqrt(dx*dx+dz*dz);
+        // A crop underfoot has no direction: keep the heading. A head bends no further than vanilla lets it.
+        float yaw=across<UNDERFOOT?worker.getYRot():(float)Math.toDegrees(Math.atan2(-dx,dz));
+        float limit=worker.getMaxHeadXRot();
+        float pitch=net.minecraft.util.Mth.clamp((float)-Math.toDegrees(Math.atan2(target.y-eye.y,across)),-limit,limit);
+        worker.setYRot(yaw);worker.setXRot(pitch);worker.setYBodyRot(yaw);worker.setYHeadRot(yaw);
+        // Head control runs in the same turn: ask it for this very pose, or the two would alternate.
+        worker.getLookControl().setLookAt(eye.add(net.minecraft.world.phys.Vec3.directionFromRotation(pitch,yaw).scale(3)));
     }
     static boolean active(Mob worker){if(LABOUR.containsKey(worker))return true;var p=STAMPS.get(worker);return p!=null && p.gesture()!=ResidentWorkGesture.CLEAR && worker.level().getGameTime()<p.until();}
     static boolean pulse(Mob worker,ResidentWorkGesture gesture){
