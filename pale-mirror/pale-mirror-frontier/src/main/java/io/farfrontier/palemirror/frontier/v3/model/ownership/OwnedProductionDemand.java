@@ -2107,9 +2107,13 @@ public final class OwnedProductionDemand {
                             HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()))
                     : Map.<String, Long>of();
             var shares = new TreeMap<String, ReserveSteps.Share>();
+            var supplyRules = input.rules().goodsTrade().supplyPlanning();
+            var ingredients = !supplyRules.plansAhead() ? Set.<String>of() : input.rules().production().recipes().stream()
+                    .flatMap(recipe -> recipe.ingredients().stream()).flatMap(ingredient -> ingredient.acceptedItems().stream())
+                    .filter(item -> !supplyRules.fuelPerResident().containsKey(item)).collect(java.util.stream.Collectors.toSet());
             if (urgentTicks > 0) input.consumableTargets().keySet().forEach(item -> {
                 long total = serviceLimits.getOrDefault(item, 0L), urgent = essential.getOrDefault(item, 0L);
-                if (!restores.containsKey(item) && total > urgent) shares.put(item, new ReserveSteps.Share(urgent, total));
+                if (!restores.containsKey(item) && total > urgent) shares.put(item, new ReserveSteps.Share(urgent, total, ingredients.contains(item)));
             });
             var reserves = shares.isEmpty() ? ReserveSteps.NONE : new ReserveSteps(shares, urgentTicks,
                     input.rules().labour().commonWork().isPresent());

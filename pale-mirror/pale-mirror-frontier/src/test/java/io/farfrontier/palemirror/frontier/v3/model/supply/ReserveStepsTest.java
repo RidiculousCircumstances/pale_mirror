@@ -100,4 +100,18 @@ class ReserveStepsTest {
         assertEquals(ProductionSearchStatus.WORK_LIMIT, plan.outcome().status(), "the tools alone can use all the work");
         assertEquals(Map.of("tool", 12L, "bread", 200L), plan.quantities());
     }
+
+    @Test void inputsAreStockedOnlyAfterEveryFinishedStore() {
+        var reserves = new ReserveSteps(Map.of("bread", new ReserveSteps.Share(40, 200), "charcoal", new ReserveSteps.Share(0, 30),
+                "wheat", new ReserveSteps.Share(0, 400, true)), 48_000, true);
+        var requests = List.of(new Request("wheat", 400, 96_000, Set.of("field"), 0), new Request("bread", 200, 96_000, Set.of("oven"), 1),
+                new Request("charcoal", 30, 96_000, Set.of("kiln"), 2));
+        var steps = new ArrayList<>(reserves.steps(requests, Map.of(), Map.of(), Map.of()));
+        var grain = steps.stream().filter(step -> step.index() == 0).toList();
+        assertEquals(1, grain.size()); assertEquals(400, grain.getFirst().upTo());
+        assertTrue(steps.stream().filter(step -> step.index() != 0).allMatch(step -> step.rank() < grain.getFirst().rank()));
+        assertEquals(reserves.service(Map.of("bread", 100L)), reserves.service(Map.of("bread", 100L, "wheat", 400L)));
+        assertTrue(reserves.service(Map.of("bread", 101L)) > reserves.service(Map.of("bread", 100L, "wheat", 400L)));
+        assertEquals(0, reserves.needed("wheat", 0));
+    }
 }

@@ -4,12 +4,16 @@ import java.util.*;
 
 /** Household stores that are filled together: every one to half, and only then every one to the full
  * target. The urgent part of a store is a need with its own date and is not part of the reserve.
+ * What production itself takes from the store is filled last: a full granary bakes no bread, so no hand is taken
+ * from finished goods for it.
  * Quantities are household levels, so stock already credited to the household counts.
  * @param guarded a plan variant with one more tool may not give up the first halves another variant fills */
 public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean guarded) {
     public static final ReserveSteps NONE = new ReserveSteps(Map.of(), 0);
     public ReserveSteps(Map<String, Share> shares, long urgentWithin) { this(shares, urgentWithin, false); }
-    public record Share(long urgent, long total) {
+    /** @param input goods other goods are made of, stocked with whatever hands are left */
+    public record Share(long urgent, long total, boolean input) {
+        public Share(long urgent, long total) { this(urgent, total, false); }
         public Share { if (urgent < 0 || total <= urgent) throw new IllegalArgumentException("a reserve must exceed its urgent part"); }
         long half() { return total - (total - urgent) / 2; }
         /** Filled part of the reserve in thousandths. */
@@ -32,6 +36,7 @@ public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean
     long service(Map<String, Long> levels) {
         long halves = 0, whole = 0;
         for (var share : shares.entrySet()) {
+            if (share.getValue().input()) continue; // never a reason to prefer a plan with less finished goods
             long filled = share.getValue().filled(levels.getOrDefault(share.getKey(), 0L));
             halves += Math.min(filled, 500);
             whole += filled;
@@ -44,7 +49,7 @@ public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean
     /** What a plan variant asks for when it leaves out everything that can wait. */
     long needed(String item, long urgent) {
         var share = guarded ? shares.get(item) : null;
-        return share == null ? urgent : Math.max(urgent, share.half());
+        return share == null || share.input() ? urgent : Math.max(urgent, share.half());
     }
 
     /** @param credited household units of each item that are not part of these requests
@@ -54,12 +59,12 @@ public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean
         if (isEmpty()) return List.of();
         int last = requests.stream().mapToInt(ProductionChainAllocation.Request::priority).max().orElse(0);
         var result = new ArrayList<Step>();
-        var stores = new ArrayList<Integer>();
+        var stores = new ArrayList<Integer>(); var inputs = new ArrayList<Integer>();
         for (int i = 0; i < requests.size(); i++) {
             var request = requests.get(i);
             var share = shares.get(request.item());
             if (share == null) { result.add(new Step(i, 0, request.maximum(), request.deadline(), request.priority(), false)); continue; }
-            stores.add(i);
+            if (share.input()) inputs.add(i); else stores.add(i);
             long urgent = units(share.urgent(), request, credited);
             if (urgent > 0) result.add(new Step(i, 0, urgent, Math.min(request.deadline(), urgentWithin), request.priority(), false));
         }
@@ -80,6 +85,10 @@ public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean
                 result.add(second ? new Step(i, half, request.maximum(), request.deadline(), last + 2, true)
                         : new Step(i, units(share.urgent(), request, credited), half, request.deadline(), last + 1, true));
             });
+        }
+        for (int i : inputs) {
+            var request = requests.get(i);
+            result.add(new Step(i, units(shares.get(request.item()).urgent(), request, credited), request.maximum(), request.deadline(), last + 3, true));
         }
         return result;
     }
