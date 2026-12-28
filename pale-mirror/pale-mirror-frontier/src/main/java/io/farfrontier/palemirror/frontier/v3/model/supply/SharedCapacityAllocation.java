@@ -7,7 +7,7 @@ import org.jgrapht.graph.DefaultWeightedEdge;
 import org.pcollections.TreePMap;
 
 /** Immutable hypothetical allocation over overlapping eligible resource pools.
- * Uses the existing integral Dinic matching for contested assignments. */
+ * Contested assignments use an exact integral matching: a small one over crews here, Dinic for bounded edges. */
 public final class SharedCapacityAllocation {
     /** The same integral matching with a finite cap on each selected
      * resource-to-consumer edge. Used when only part of a programme remains. */
@@ -117,38 +117,53 @@ public final class SharedCapacityAllocation {
         return maximum(crew, ticks, residual) == ticks
                 ? Optional.of(new SharedCapacityAllocation(this, crew, ticks, TreePMap.from(residual))) : Optional.empty();
     }
-    // Only a contested allocation constructs a graph. Prior work is feasible;
-    // augmenting it against one enlarged crew capacity gives its maximum extension.
+    // Only a contested allocation searches. Prior work is feasible, so every other crew is filled first and the target
+    // last; moving a worker's time between crews never empties a filled one. The amount found is the unique maximum.
     private long maximum(Crew target, long extra, Map<String, Long> residual) {
-        var graph = new DefaultDirectedWeightedGraph<Object, DefaultWeightedEdge>(DefaultWeightedEdge.class);
-        Object source = new Object(), sink = new Object();
-        graph.addVertex(source); graph.addVertex(sink);
-        long prior = 0;
+        var index = new HashMap<String, Integer>(); var members = new int[crews.size()][];
         for (var crew : crews) {
-            long booked = assigned.getOrDefault(crew.id(), 0L);
-            prior = Math.addExact(prior, booked);
-            long wanted = Math.addExact(booked, crew == target ? extra : 0);
-            if (wanted == 0) continue;
-            graph.addVertex(crew);
-            graph.setEdgeWeight(graph.addEdge(crew, sink), wanted);
-            for (var worker : crew.people()) {
-                long ticks = capacity.getOrDefault(worker, 0L);
-                if (ticks == 0) continue;
-                if (graph.addVertex(worker)) graph.setEdgeWeight(graph.addEdge(source, worker), ticks);
-                graph.setEdgeWeight(graph.addEdge(worker, crew), Math.min(ticks, wanted));
-            }
+            if (crew != target && assigned.getOrDefault(crew.id(), 0L) == 0) continue;
+            var row = new int[crew.people().size()]; int at = 0;
+            for (var worker : crew.people()) row[at++] = index.computeIfAbsent(worker, key -> index.size());
+            members[crew.id()] = row;
         }
-        if (Math.addExact(prior, extra) > (1L << 53))
-            throw new ArithmeticException("pooled forecast exceeds exact integral flow range");
-        var flow = new DinicMFImpl<>(graph).getMaximumFlow(source, sink);
-        long added = Math.round(flow.getValue()) - prior;
+        var spare = new long[index.size()];
+        index.forEach((worker, at) -> spare[at] = capacity.getOrDefault(worker, 0L));
+        var given = new long[crews.size()][index.size()];
+        for (var crew : crews) if (crew != target && members[crew.id()] != null)
+            fill(crew.id(), assigned.get(crew.id()), members, spare, given);
+        long booked = assigned.getOrDefault(target.id(), 0L);
+        long added = fill(target.id(), Math.addExact(booked, extra), members, spare, given) - booked;
         if (residual != null && added == extra) {
-            residual.putAll(capacity);
-            for (var edge : graph.outgoingEdgesOf(source)) {
-                var worker = (String) graph.getEdgeTarget(edge);
-                residual.put(worker, capacity.get(worker) - Math.round(flow.getFlow(edge)));
-            }
+            residual.putAll(capacity); index.forEach((worker, at) -> residual.put(worker, spare[at]));
         }
         return added;
+    }
+    /** Shortest chains of crews that pass one worker's time on to the crew in need. */
+    private static long fill(int target, long wanted, int[][] members, long[] spare, long[][] given) {
+        long filled = 0;
+        var from = new int[members.length]; var through = new int[members.length]; var queue = new int[members.length];
+        var seen = new boolean[spare.length];
+        while (filled < wanted) {
+            Arrays.fill(from, -2); Arrays.fill(seen, false); from[target] = -1; queue[0] = target;
+            int free = -1, last = -1;
+            search: for (int head = 0, tail = 1; head < tail; head++) for (int worker : members[queue[head]]) {
+                if (seen[worker]) continue;
+                seen[worker] = true;
+                if (spare[worker] > 0) { free = worker; last = queue[head]; break search; }
+                for (int other = 0; other < members.length; other++) if (from[other] == -2 && given[other][worker] > 0) {
+                    from[other] = queue[head]; through[other] = worker; queue[tail++] = other;
+                }
+            }
+            if (free < 0) return filled;
+            long moved = Math.min(wanted - filled, spare[free]);
+            for (int crew = last; crew != target; crew = from[crew]) moved = Math.min(moved, given[crew][through[crew]]);
+            spare[free] -= moved; given[last][free] += moved;
+            for (int crew = last; crew != target; crew = from[crew]) {
+                given[crew][through[crew]] -= moved; given[from[crew]][through[crew]] += moved;
+            }
+            filled += moved;
+        }
+        return filled;
     }
 }
