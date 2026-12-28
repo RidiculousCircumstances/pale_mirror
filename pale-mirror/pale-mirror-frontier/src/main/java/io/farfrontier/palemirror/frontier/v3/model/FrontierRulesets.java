@@ -116,7 +116,7 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R15 = withCommonWork(SOLO_THIRTY_R14, "frontier-v3-natural-solo-30-r15");
     /** As r15; residents tire, sleep in their own beds and work whenever they are rested. In progress, not used by any world. */
     private static final FrontierRuleset SOLO_THIRTY_R16 = withRest(SOLO_THIRTY_R15, "frontier-v3-natural-solo-30-r16");
-    /** As r16; one resident in five lives by night, so loaded ovens do not stand cold until morning. */
+    /** As r16; one resident in five lives by night, so loaded ovens do not stand cold until morning, and the field has a hoe for every hand it calls. */
     private static final FrontierRuleset SOLO_THIRTY_R17 = withNightPeople(SOLO_THIRTY_R16, "frontier-v3-natural-solo-30-r17");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
@@ -361,7 +361,7 @@ public final class FrontierRulesets {
     public static FrontierRuleset withNightPeople(FrontierRuleset base, String id) {
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife().withRest(base.residentLife().rest().orElseThrow().withNightPeople(5)),
-                base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour().equippingWholeCrew(), base.expedition(), base.extraction(),
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }

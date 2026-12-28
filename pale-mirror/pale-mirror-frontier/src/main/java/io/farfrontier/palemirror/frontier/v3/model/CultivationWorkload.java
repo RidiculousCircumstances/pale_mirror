@@ -119,7 +119,9 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
                     // of a ripe cell must not erase the upcoming tool demand.
                     var dated = instrumentedWork.computeIfAbsent(tool, ignored -> new TreeMap<>());
                     long maturity = source.planted() ? source.remainingGrowth() : Math.addExact(source.preparation(), source.fullGrowth());
-                    if (maturity < horizon) dated.merge(maturity / schedule.dayTicks(), source.harvest(), Math::addExact);
+                    // Whoever cuts a cell sows it again at once, and holds the tool all that time.
+                    long visit = rules.labour().equipsWholeCrew() && source.renew() ? Math.addExact(source.harvest(), source.repeatPreparation()) : source.harvest();
+                    if (maturity < horizon) dated.merge(maturity / schedule.dayTicks(), visit, Math::addExact);
                     if (source.preparationWear() > 0) dated.merge(0L, source.preparation(), Math::addExact);
                 }
                 if (!actionable) continue;
@@ -133,7 +135,7 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         }
         boolean followsWork = execution.isPresent() && rules.labour().crewsFollowWork();
         // A crew that clears the ready cells within half a shift; those at work are part of it.
-        long desired = followsWork ? Math.ceilDiv(readyWork, Math.max(1, dailyWork / 2))
+        long desired = followsWork ? Math.ceilDiv(readyWork, rules.labour().crewTicks(dailyWork))
                 : Math.max(policy.targetWorkers(), Math.ceilDiv(readyWork, dailyWork));
         int target = Math.toIntExact(Math.min(Math.min(readyCells, workers.size()),
                 Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, desired)));
@@ -141,9 +143,10 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         else if (execution.isPresent()) target = Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
                 target + execution.orElseThrow().activeWorkers().size());
         boolean mayStaff = rules.goodsTrade().supplyPlanning().economics().isPresent();
+        long equippedTicks = rules.labour().equipsWholeCrew() ? rules.labour().crewTicks(dailyWork) : dailyWork;
         var equippedCrew = new HashMap<ToolRequirement, Integer>();
         instrumentedWork.forEach((tool, windows) -> equippedCrew.put(tool, Math.toIntExact(Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
-                Math.max(1, Math.max(policy.targetWorkers(), Math.ceilDiv(windows.values().stream().mapToLong(Long::longValue).max().orElse(0), dailyWork)))))));
+                Math.max(1, Math.max(policy.targetWorkers(), Math.ceilDiv(windows.values().stream().mapToLong(Long::longValue).max().orElse(0), equippedTicks)))))));
         int futureCrew = equippedCrew.values().stream().mapToInt(Integer::intValue).max().orElse(0);
         int limit = mayStaff ? Math.max(futureCrew, Math.max(target, Math.max(permissions.workers(workKind).size(), policy.targetWorkers())))
                 : permissions.workers(workKind).size();
