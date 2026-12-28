@@ -1799,7 +1799,8 @@ public final class SettlementManufacturing {
             for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
             var occupiedElsewhere = sourceWorkerBasis().keySet();
             var capacity = OwnedForestrySupplyCapacity.planningCapacity(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
-                    productiveWorkers(), tools, receivers, window(), tick, wearCosts, retainedTimber().visits(), occupiedElsewhere);
+                    productiveWorkers(), tools, receivers, window(), tick, wearCosts, retainedTimber().visits(), occupiedElsewhere,
+                    io.farfrontier.palemirror.frontier.v3.model.forestry.HusbandryGround.of(bootstrap));
             return capacity;
         }
         public Optional<CanonicalProduction> canonicalProduction() {

@@ -17,7 +17,7 @@ public final class OwnedForestrySupplyCapacity {
         public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); witnesses = Map.copyOf(witnesses); }
     }
     private record Tree(ForestTree tree, TreeHarvestProfile harvest, BlockPosition receiver) { }
-    private record Quote(Tree source, long hintWork) { }
+    private record Quote(Tree source, long hintWork, boolean inTheWay) { }
     private record Visit(ForestTree tree, int producedBefore, int quantity, long work, long after, Optional<SourceProductionRequest.Use> continuation) { }
     private static final class Worker {
         final ResidentProfile person;
@@ -30,7 +30,7 @@ public final class OwnedForestrySupplyCapacity {
         BlockPosition from;
         Worker(ResidentProfile person, ExactItemStack axe, long wear, BlockPosition origin) {
             this.person = person; this.axe = axe; this.initialWear = this.wear = wear; from = origin;
-            choices = new PriorityQueue<>(Comparator.<Quote>comparingDouble(q -> (double) q.hintWork() / q.source().tree().remaining())
+            choices = new PriorityQueue<>(Comparator.comparing((Quote q) -> !q.inTheWay()).thenComparingDouble(q -> (double) q.hintWork() / q.source().tree().remaining())
                     .thenComparing(q -> q.source().tree().declaration().id().toString()));
         }
     }
@@ -43,24 +43,24 @@ public final class OwnedForestrySupplyCapacity {
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
             Map<SubjectId, ForestrySupplyContinuation> retained) {
-        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, false, Set.of());
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, false, Set.of(), HusbandryGround.none());
     }
     public static Capacity planningCapacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
             Map<SubjectId, ForestrySupplyContinuation> retained) {
-        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true, Set.of());
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true, Set.of(), HusbandryGround.none());
     }
     public static Capacity planningCapacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
-            Map<SubjectId, ForestrySupplyContinuation> retained, Set<SubjectId> occupiedElsewhere) {
-        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true, occupiedElsewhere);
+            Map<SubjectId, ForestrySupplyContinuation> retained, Set<SubjectId> occupiedElsewhere, HusbandryGround ground) {
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true, occupiedElsewhere, ground);
     }
     private static Capacity capacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
-            Map<SubjectId, ForestrySupplyContinuation> retained, boolean quoteRecovery, Set<SubjectId> occupiedElsewhere) {
+            Map<SubjectId, ForestrySupplyContinuation> retained, boolean quoteRecovery, Set<SubjectId> occupiedElsewhere, HusbandryGround ground) {
         var people = new ArrayList<>(living.stream().filter(p -> p.capability(HumanCapability.EXTRACTION) > 0)
                 .filter(person -> {
                     var job = forest.jobs().get(person.id()); var visit = retained.get(person.id());
@@ -132,8 +132,9 @@ public final class OwnedForestrySupplyCapacity {
                     used.add(cut.tree());
                 } else continue; // the admitted visit has no usable completion in this window
             }
-            for (var tree : trees) if (!assigned.containsKey(tree.tree().declaration().id()) && !scraps.contains(tree.tree().declaration().id()))
-                worker.choices.add(new Quote(tree, visitWork(rules, worker, tree, worker.from, tick)));
+            for (var tree : trees) if (!assigned.containsKey(tree.tree().declaration().id()) 
+                    && (ground.inTheWay(tree.tree().declaration().origin()) || !scraps.contains(tree.tree().declaration().id())))
+                worker.choices.add(new Quote(tree, visitWork(rules, worker, tree, worker.from, tick), ground.inTheWay(tree.tree().declaration().origin())));
         }
         var free = new PriorityQueue<Worker>(Comparator.comparingLong((Worker w) -> w.work).thenComparing(w -> w.person.id()));
         free.addAll(workers);

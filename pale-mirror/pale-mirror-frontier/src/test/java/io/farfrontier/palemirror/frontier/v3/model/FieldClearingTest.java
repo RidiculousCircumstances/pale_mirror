@@ -16,6 +16,14 @@ class FieldClearingTest {
     private static SettlementStructure farm(Settlement home) {
         return home.structures().stream().filter(building -> building.kind() == StructureKind.FARM).findFirst().orElseThrow();
     }
+    /** The same town, its field land under one roof of leaves. */
+    static FrontierBootstrap overgrown(FrontierBootstrap open) {
+        var survey = open.terrain().surveyedTerrain().orElseThrow(); var leaves = new HashMap<BlockPosition, NavigationCell>();
+        for (var home : open.settlements()) for (var cell : fields(HusbandryGround.of(open), home)) leaves.put(cell.offset(0, 6, 0), new NavigationCell(NavigationShape.FULL, true,
+                Optional.of(new NavigationBlockState("minecraft:oak_leaves", Map.of("distance", "2", "persistent", "false", "waterlogged", "false")))));
+        return new FrontierBootstrap(open.worldId(), open.seed(), open.bounds(), open.settlements(), open.hive(), open.ruleset(),
+                TerrainSurfacePlan.surveyed(survey.prepared(survey.data().worked(leaves, Map.of()))).withPreparation(open.ruleset().genesis().sitePreparation()), open.initialFieldLayouts());
+    }
     /** Field columns within the reach of one farm. */
     private static List<BlockPosition> fields(HusbandryGround ground, Settlement home) {
         var at = farm(home).anchor(); var result = new ArrayList<BlockPosition>();
@@ -35,6 +43,15 @@ class FieldClearingTest {
         }
         var earlier = towns("r18").bootstrap();
         assertTrue(fields(HusbandryGround.of(earlier), earlier.settlements().getFirst()).isEmpty(), "a running world keeps its rules");
+    }
+    @Test void treesAreInTheWayOnlyWhereOpenSoilCannotFeedTheFounders() {
+        var open = towns("r19").bootstrap(); var home = open.settlements().getFirst(); var land = HusbandryGround.of(open);
+        assertTrue(fields(land, home).stream().noneMatch(land::inTheWay), "open land needs no axe");
+        var wooded = overgrown(open);
+        var wood = HusbandryGround.of(wooded); var town = wooded.settlements().getFirst(); var under = fields(wood, town);
+        assertTrue(under.size() >= town.residents().size() * 27, "wooded soil is land for fields");
+        assertTrue(under.stream().allMatch(wood::inTheWay));
+        assertFalse(wood.inTheWay(farm(town).anchor().offset(300, 1, 300)), "the wood beyond the fields stays");
     }
     @Test void theCrownOfAFelledTreeFreesFieldLandAndNoOther() {
         var state = towns("r19"); var home = state.bootstrap().settlements().getFirst(); var ground = HusbandryGround.of(state.bootstrap());

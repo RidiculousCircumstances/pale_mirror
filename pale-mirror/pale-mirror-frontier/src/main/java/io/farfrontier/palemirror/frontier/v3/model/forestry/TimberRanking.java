@@ -53,7 +53,7 @@ public final class TimberRanking {
                     rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits());
             trips.add(new Trip(source, perLog));
         }
-        return trips.stream().sorted(Comparator.comparing((Trip trip) -> !ground.shadesField(trip.source().tree().declaration().origin())).thenComparingLong(Trip::ticksPerLog)
+        return trips.stream().sorted(Comparator.comparing((Trip trip) -> !ground.inTheWay(trip.source().tree().declaration().origin())).thenComparingLong(Trip::ticksPerLog)
                 .thenComparing(trip -> trip.source().tree().declaration().id())).map(Trip::source).toList();
     }
 }

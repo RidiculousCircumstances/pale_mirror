@@ -56,11 +56,27 @@ class OwnedForestrySupplyCapacityTest {
         var first = profiles.getFirst();
         var free = profiles.getLast();
         var baseline = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, ORIGIN, profiles, List.of(axe(1, 30)), receivers, WINDOW, 0, Map.of(), Map.of());
-        var current = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, ORIGIN, profiles, List.of(axe(1, 30)), receivers, WINDOW, 0, Map.of(), Map.of(), Set.of(first.id()));
+        var current = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, ORIGIN, profiles, List.of(axe(1, 30)), receivers, WINDOW, 0, Map.of(), Map.of(), Set.of(first.id()), HusbandryGround.none());
         assertEquals(first.id(), ((TimberProductionWitness) baseline.witnesses().values().iterator().next()).worker());
         assertEquals(free.id(), ((TimberProductionWitness) current.witnesses().values().iterator().next()).worker());
     }
 
+    @Test void aTreeInTheWayOfTheFieldsIsQuotedBeforeACheaperOne() {
+        var wooded = FieldClearingTest.overgrown(NaturalFirstFieldTest.world(new io.farfrontier.palemirror.frontier.v3.worldgen.SurfaceClimate("test:plain", 700, 700, true, false), false,
+                FrontierRulesets.installed("frontier-v3-natural-solo-30-r19")).bootstrap());
+        var ground = HusbandryGround.of(wooded); var farm = wooded.settlements().getFirst().structures().stream().filter(b -> b.kind() == StructureKind.FARM).findFirst().orElseThrow().anchor();
+        BlockPosition field = null;
+        for (int x = farm.x() - 72; x <= farm.x() + 72 && field == null; x++) for (int z = farm.z() - 72; z <= farm.z() + 72 && field == null; z++) if (ground.field(x, z)) field = new BlockPosition(x, 64, z);
+        var forest = forest(new Tree(field.x(), field.z(), 4, "minecraft:birch"), new Tree(field.x() + 400, field.z(), 12, "minecraft:oak"));
+        var receivers = Map.of("minecraft:oak_log", List.of(field.offset(400, 0, 0)), "minecraft:birch_log", List.of(field.offset(400, 0, 0)));
+        var usual = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, field.offset(400, 0, 0), List.of(PERSON), List.of(axe(1, 200)), receivers, WINDOW, 0, Map.of(), Map.of(), Set.of(), HusbandryGround.none());
+        var clearing = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, field.offset(400, 0, 0), List.of(PERSON), List.of(axe(1, 200)), receivers, WINDOW, 0, Map.of(), Map.of(), Set.of(), ground);
+        assertTrue(first(usual, "minecraft:oak_log") < first(usual, "minecraft:birch_log"));
+        assertTrue(first(clearing, "minecraft:birch_log") < first(clearing, "minecraft:oak_log"));
+    }
+    private static long first(OwnedForestrySupplyCapacity.Capacity capacity, String item) {
+        return capacity.processes().stream().filter(process -> process.product().equals(item)).mapToLong(process -> process.releases().getFirst().afterTicks()).min().orElse(Long.MAX_VALUE);
+    }
     private static long available(OwnedForestrySupplyCapacity.Capacity capacity, long tick) {
         return capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(tick)).sum();
     }
