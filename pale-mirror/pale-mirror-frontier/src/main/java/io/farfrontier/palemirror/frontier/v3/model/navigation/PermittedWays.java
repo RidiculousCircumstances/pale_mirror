@@ -19,7 +19,8 @@ final class PermittedWays<V, E> extends ClosestFirstIterator<V, E> {
         var all = graph.outgoingEdgesOf(place);
         if (refused.isEmpty() && excluded.isEmpty()) return all;
         var permitted = new LinkedHashSet<E>();
-        for (var way : all) if (!excluded.contains(way) && !refused.contains(graph.getEdgeTarget(way))) permitted.add(way);
+        // Finding the end of a way in a union of graphs costs more than the rest; most searches refuse only ways.
+        for (var way : all) if (!excluded.contains(way) && (refused.isEmpty() || !refused.contains(graph.getEdgeTarget(way)))) permitted.add(way);
         return permitted;
     }
 }
