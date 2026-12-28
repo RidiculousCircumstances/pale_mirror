@@ -75,30 +75,41 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
                 () -> new IllegalArgumentException("unregistered production recipe " + id.value()));
     }
     /** Fuels a recipe may be planned and supplied with. A fuel is never burned to make itself:
-     * the plan would need its own product first. Kindling never bakes bread or smelts iron. */
-    public List<Fuel> fuelsFor(ProductionRecipe recipe) {
-        return fuels.stream().filter(fuel -> !fuel.itemKind().equals(recipe.product().itemKind()) && fires(recipe, fuel.itemKind())).toList();
+     * the plan would need its own product first. Kindling fires only the making of fuel. */
+    public List<Fuel> fuelsFor(ProductionRecipe recipe) { return fuelsFor(recipe, Set.of()); }
+    /** The same with the kindling a plan admitted under this recipe because waiting for better fuel would cost more. */
+    public List<Fuel> fuelsFor(ProductionRecipe recipe, Set<String> admitted) {
+        return fuels.stream().filter(fuel -> !fuel.itemKind().equals(recipe.product().itemKind()) && fires(recipe, fuel.itemKind(), admitted)).toList();
     }
-    /** False for kindling under anything but the making of a fuel. */
-    public boolean fires(ProductionRecipe recipe, String fuel) {
-        return !kindling.contains(fuel) || fuels.stream().anyMatch(value -> value.itemKind().equals(recipe.product().itemKind()));
+    public boolean fires(ProductionRecipe recipe, String fuel, Set<String> admitted) {
+        return !kindling.contains(fuel) || admitted.contains(fuel) || fuels.stream().anyMatch(value -> value.itemKind().equals(recipe.product().itemKind()));
     }
-    /** Wood that a fire turns into a hotter fuel, and whatever a bench makes of that wood, serves as kindling only.
-     * Burned under an oven a log gives a fifth of the heat of its charcoal, so a town short of coal burned the wood
-     * its coal was to be made of and stayed short. */
-    public ProductionCatalog keepingWoodForCharcoal() {
-        var heat = fuels.stream().collect(java.util.stream.Collectors.toMap(Fuel::itemKind, Fuel::burnTicks));
-        var simple = recipes.stream().filter(recipe -> recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
-                && recipe.ingredients().size() == 1 && heat.containsKey(recipe.product().itemKind())).toList();
-        var wood = simple.stream().filter(ProductionRecipe::requiresCombustion)
-                .flatMap(recipe -> recipe.ingredients().getFirst().acceptedItems().stream()
-                        .filter(item -> heat.containsKey(item) && heat.get(item) < heat.get(recipe.product().itemKind())))
-                .collect(java.util.stream.Collectors.toSet());
-        var sawn = simple.stream().filter(recipe -> !recipe.requiresCombustion()
-                        && wood.stream().anyMatch(recipe.ingredients().getFirst().acceptedItems()::contains))
-                .map(recipe -> recipe.product().itemKind()).toList();
-        wood.addAll(sawn);
-        return new ProductionCatalog(recipes, fuels, equipment, automaticPolicies, stockPolicies, wood);
+    /** Weighs the labour behind each unit of heat: a fuel is kindling where the same material, made into another fuel
+     * first, warms for less work. Reads the least labour a material can cost, work at its source without any walk; a
+     * longer walk only widens the difference, because the better use needs less of the material. */
+    public ProductionCatalog weighingFuelByLabour(WorkCatalog work) {
+        var simple = recipes.stream().filter(recipe -> recipe.outcome() instanceof ProductionRecipeOutcome.Fungible && recipe.ingredients().size() == 1).toList();
+        var poor = new java.util.HashSet<String>();
+        for (var fuel : fuels) {
+            var raw = work.find(fuel.itemKind(), WorkOperation.EXTRACT);
+            // Labour and heat of one unit of the raw material, burned in this form.
+            var forms = new java.util.ArrayList<Form>();
+            if (raw.isPresent()) forms.add(new Form(fuel.itemKind(), raw.orElseThrow().workUnits(), fuel.burnTicks()));
+            else for (var recipe : simple) if (!recipe.requiresCombustion() && recipe.product().itemKind().equals(fuel.itemKind()))
+                for (var item : recipe.ingredients().getFirst().acceptedItems()) work.find(item, WorkOperation.EXTRACT).ifPresent(source ->
+                        forms.add(new Form(item, source.workUnits() + made(work, recipe), fuel.burnTicks() * recipe.product().quantity() / recipe.ingredients().getFirst().quantity())));
+            if (!forms.isEmpty() && forms.stream().allMatch(form -> simple.stream().filter(recipe -> recipe.ingredients().getFirst().acceptedItems().contains(form.raw()))
+                    .anyMatch(recipe -> fuels.stream().filter(better -> !better.equals(fuel) && better.itemKind().equals(recipe.product().itemKind())).anyMatch(better -> {
+                        long labour = work.require(form.raw(), WorkOperation.EXTRACT).workUnits() + made(work, recipe);
+                        long heat = better.burnTicks() * recipe.product().quantity() / recipe.ingredients().getFirst().quantity();
+                        return Math.multiplyExact(labour, form.heat()) < Math.multiplyExact(form.labour(), heat);
+                    })))) poor.add(fuel.itemKind());
+        }
+        return new ProductionCatalog(recipes, fuels, equipment, automaticPolicies, stockPolicies, poor);
+    }
+    private record Form(String raw, long labour, long heat) { }
+    private static long made(WorkCatalog work, ProductionRecipe recipe) {
+        return Math.ceilDiv(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), recipe.ingredients().getFirst().quantity());
     }
     public Fuel requireFuel(String kind) {
         return fuels.stream().filter(fuel -> fuel.itemKind().equals(kind)).findFirst().orElseThrow(

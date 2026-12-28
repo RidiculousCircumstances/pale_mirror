@@ -104,6 +104,18 @@ public final class HouseholdFoodDemand {
                 targets.get("minecraft:wheat").consumption(), wheatSafety, immediate, urgent,
                 targets.get(FoodCatalog.BREAD).protectedQuantity() - immediate);
     }
+    /** Residents below their eating threshold need more loaves than the town owns, wherever those loaves are. */
+    static boolean someoneGoesHungry(FrontierRuleset rules, Collection<ResidentProfile> living, SettlementActivityState household, ResourceStockState stock, long tick) {
+        var life = rules.residentLife(); int nutrition = life.foods().require(FoodCatalog.BREAD).nutritionPerItem();
+        long wanted = 0;
+        for (var resident : living) {
+            var person = household.people().get(resident.id());
+            if (person == null) continue;
+            var current = person.nutrition().accrueThrough(tick, life, resident.characteristics().effectiveMetabolismPermille(tick));
+            if (current.wantsFood(life)) wanted = Math.addExact(wanted, Math.ceilDiv(life.eatBelowUnits() - current.satietyUnits(), nutrition));
+        }
+        return wanted > householdStock(stock, FoodCatalog.BREAD);
+    }
     private static long householdStock(ResourceStockState stock, String item) {
         long reserved = stock.resources().claims().values().stream()
                 .filter(claim -> claim.economicOwnerId().equals(stock.owner().subject()) && claim.itemKind().equals(item))

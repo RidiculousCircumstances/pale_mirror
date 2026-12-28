@@ -554,6 +554,19 @@ public final class OwnedProductionDemand {
     private final List<TradeMarketPricing.ProspectiveExport> exports;
     private final Set<String> pendingAssessments = new TreeSet<>();
     private final Map<String, Integer> stored;
+    private Set<String> admittedKindling;
+    /** Poor fuel under the bread oven as a last resort: somebody is hungry, the town has no loaf for them and no better
+     * fuel in store for even one batch. Only the plan decides this; stations and couriers follow the fuel it chose. */
+    private List<ProductionCatalog.Fuel> fuelsFor(ProductionRecipe recipe) {
+        var catalog = input.rules().production();
+        if (catalog.kindling().isEmpty() || !recipe.id().equals(BakeryRecipes.BREAD)) return catalog.fuelsFor(recipe);
+        if (admittedKindling == null) {
+            long better = catalog.fuelsFor(recipe).stream().mapToLong(fuel -> Math.multiplyExact(stored.getOrDefault(fuel.itemKind(), 0), fuel.burnTicks())).sum();
+            admittedKindling = better < recipe.nominalBurnTicksPerBatch(input.rules().workCatalog())
+                    && HouseholdFoodDemand.someoneGoesHungry(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()) ? catalog.kindling() : Set.of();
+        }
+        return catalog.fuelsFor(recipe, admittedKindling);
+    }
     /** Optional knowledge cannot veto already backed execution. Missing entries
      * mean unconfirmed capability; never publish a timeout as a known zero. */
     private <T> Optional<T> optionalAssessment(String purpose, java.util.function.Supplier<T> calculation) {
@@ -1203,7 +1216,7 @@ public final class OwnedProductionDemand {
             }
         }
         var fuels = new TreeMap<String, Long>();
-        if (recipe.requiresCombustion()) input.rules().production().fuelsFor(recipe).forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
+        if (recipe.requiresCombustion()) fuelsFor(recipe).forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
         if (fuels.keySet().stream().anyMatch(reachable::contains)) fuels.keySet().removeIf(kind -> !reachable.contains(kind));
         int maximum = Math.toIntExact(Math.max(1, Math.ceilDiv(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(), recipe.product().quantity())));
         return new SupplyPlanner.Process(recipe.id().value(), recipe.product().itemKind(), recipe.product().quantity(), materials,
@@ -1547,7 +1560,7 @@ public final class OwnedProductionDemand {
                 localHeat = Math.max(0, localHeat - need.heat());
                 if (heat == 0) continue;
                 var fuels = new TreeMap<String, Long>();
-                input.rules().production().fuelsFor(need.recipe()).forEach(value -> fuels.put(value.itemKind(), value.burnTicks()));
+                fuelsFor(need.recipe()).forEach(value -> fuels.put(value.itemKind(), value.burnTicks()));
                 var selectedFuels = new TreeMap<String, Long>();
                 var completion = selectedHere.filter(value -> value.output().equals(need.step()));
                 completion.stream().flatMap(value -> value.fuels().keySet().stream()).filter(fuels::containsKey)
@@ -1599,7 +1612,7 @@ public final class OwnedProductionDemand {
             if (missing == 0) continue;
             var fuels = new TreeMap<String, Long>();
             var selectedFuels = new TreeMap<String, Long>();
-            for (var fuel : input.rules().production().fuelsFor(recipe)) {
+            for (var fuel : fuelsFor(recipe)) {
                 fuels.put(fuel.itemKind(), fuel.burnTicks());
                 if (completion.fuels().containsKey(fuel.itemKind())) selectedFuels.put(fuel.itemKind(), fuel.burnTicks());
             }
@@ -2462,13 +2475,17 @@ public final class OwnedProductionDemand {
     }
     static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
             ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick, long futureHeat, StationDecision.Sink trace) {
+        return executableBatches(rules, stock, stores, station, recipe, requested, speed, tick, futureHeat, trace, Set.of());
+    }
+    static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
+            ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick, long futureHeat, StationDecision.Sink trace, Set<String> plannedFuels) {
         if (requested < 1 || futureHeat < 0) throw new IllegalArgumentException("invalid planned station batches");
         int limit = Math.toIntExact(Math.min(requested, Math.min(64 / recipe.inputUnitsPerBatch(), 64 / recipe.product().quantity())));
         if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)) limit = Math.min(1, limit);
         int batches = limit;
         String rejected = "NONE";
         for (; batches > 0; batches--) {
-            var reason = unavailable(rules, stock, stores, station, recipe, batches, speed, tick, futureHeat);
+            var reason = unavailable(rules, stock, stores, station, recipe, batches, speed, tick, futureHeat, plannedFuels);
             if (reason == null) break;
             rejected = reason;
         }
@@ -2481,10 +2498,10 @@ public final class OwnedProductionDemand {
     }
     public static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int speed, long tick) {
-        return unavailable(rules, stock, stores, station, recipe, 1, speed, tick, 0) == null;
+        return unavailable(rules, stock, stores, station, recipe, 1, speed, tick, 0, Set.of()) == null;
     }
     private static String unavailable(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
-            ProductionRecipe recipe, int batches, int speed, long tick, long futureHeat) {
+            ProductionRecipe recipe, int batches, int speed, long tick, long futureHeat, Set<String> plannedFuels) {
         if (!StationSupplyPlanning.accepts(rules, station) || station.machine().outputAdmission().isPresent() || !rules.production().supports(station.station(), recipe)) return "STATION_BUSY_OR_INCOMPATIBLE";
         var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return "MATERIALS";
         if (!recipe.requiresCombustion()) return null;
@@ -2497,7 +2514,7 @@ public final class OwnedProductionDemand {
         var fuel = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
         long heat = station.machine().burnRemaining(tick);
         for (var definition : rules.production().fuels()) {
-            long quantity = rules.production().fires(recipe, definition.itemKind()) ? available.getOrDefault(definition.itemKind(), 0) : 0;
+            long quantity = rules.production().fires(recipe, definition.itemKind(), plannedFuels) ? available.getOrDefault(definition.itemKind(), 0) : 0;
             if (resources.accounts().containsKey(fuel)) quantity = Math.addExact(quantity, resources.unclaimedQuantity(fuel, home, definition.itemKind()));
             heat = Math.addExact(heat, Math.multiplyExact(quantity, definition.burnTicks()));
         }

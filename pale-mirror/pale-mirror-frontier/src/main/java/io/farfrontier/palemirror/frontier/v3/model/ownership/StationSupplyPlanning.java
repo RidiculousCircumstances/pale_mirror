@@ -403,10 +403,10 @@ public final class StationSupplyPlanning {
             if (!rules.goodsTrade().supplyPlanning().fillsStations() && station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
-            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), Math.min(request.batches(), selectedBatches), speed, tick, 0, trace);
+            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), Math.min(request.batches(), selectedBatches), speed, tick, 0, trace, selected.fuels().keySet());
             if (batches == 0 && recipe.requiresCombustion()) {
                 long future = restore ? ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed) : forecastHeat;
-                batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future, trace);
+                batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future, trace, selected.fuels().keySet());
             }
             if (batches < 1) continue;
             var chosenMaterials = request.recipe().allocate(selected.restrictMaterials(actualMaterials, batches), batches);

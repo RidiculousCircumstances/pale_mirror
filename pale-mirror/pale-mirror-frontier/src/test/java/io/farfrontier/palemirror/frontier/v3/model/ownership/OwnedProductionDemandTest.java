@@ -67,6 +67,32 @@ class OwnedProductionDemandTest {
         assertEquals(feasible, plan.step(oven.owner()).isPresent(), "forecast and actual station admission must agree on this same log");
     }
 
+    /** Under r19 a log is worth more as charcoal. It bakes only for somebody who is hungry already, and not beside real fuel. */
+    @ParameterizedTest @CsvSource({"0,0,false,false", "0,1,true,false", "60000,0,true,true", "60000,1,true,false"})
+    void woodBakesBreadOnlyAsALastResort(long tick, int charcoal, boolean bakes, boolean onWood) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r19");
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        worker = worker.withCharacteristics(worker.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
+                new ResidentWorkModifiers.Modifier(new SubjectId("modifier:speed"), HumanCapability.INDUSTRY, 2000))));
+        var living = List.of(worker);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var oven = station("last_resort", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var goods = new TreeMap<>(Map.of("minecraft:wheat", 3, "minecraft:oak_log", 4));
+        if (charcoal > 0) goods.put("minecraft:charcoal", charcoal);
+        var held = batchStock(goods);
+        assertEquals(tick > 0, HouseholdFoodDemand.someoneGoesHungry(rules, living, household, held.stock(), tick));
+        var input = new OwnedProductionDemand.Input(rules, HOME, held.stock(), held.stores(), List.of(), List.of(), household,
+                List.of(oven), living, Map.of(FoodCatalog.BREAD, 1L), List.of(), tick, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var bread = proposal.chain().stream().filter(process -> process.product().equals(FoodCatalog.BREAD)).findFirst();
+        assertEquals(bakes, bread.isPresent(), () -> diagnostic(proposal));
+        bread.ifPresent(process -> assertEquals(Set.of(onWood ? "minecraft:oak_log" : "minecraft:charcoal"), process.fuels().keySet()));
+        var projected = OwnedProductionDemand.projectExecution(input, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), held.stock(), held.stores(), List.of(), living,
+                household, List.of(oven), List.of(), projected, tick);
+        assertEquals(bakes, plan.step(oven.owner()).isPresent(), "the station follows the fuel the plan chose");
+    }
+
     @Test void currentSourcePreparationKeepsTheChosenBreadChainButCannotFundAnOven() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var house = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

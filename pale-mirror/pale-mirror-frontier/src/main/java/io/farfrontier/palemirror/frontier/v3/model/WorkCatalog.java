@@ -24,9 +24,11 @@ public record WorkCatalog(List<Definition> definitions, int baseSpeedPermille,
                 || skillGainPermille < 0 || skillGainPermille > 1_000)
             throw new IllegalArgumentException("invalid closed work catalog");
     }
+    public java.util.Optional<Definition> find(String resourceKind, WorkOperation operation) {
+        return definitions.stream().filter(value -> value.resourceKind().equals(resourceKind) && value.operation() == operation).findFirst();
+    }
     public Definition require(String resourceKind, WorkOperation operation) {
-        return definitions.stream().filter(value -> value.resourceKind().equals(resourceKind) && value.operation() == operation)
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("unregistered resource operation"));
+        return find(resourceKind, operation).orElseThrow(() -> new IllegalArgumentException("unregistered resource operation"));
     }
     public static WorkCatalog initial() {
         return new WorkCatalog(List.of(

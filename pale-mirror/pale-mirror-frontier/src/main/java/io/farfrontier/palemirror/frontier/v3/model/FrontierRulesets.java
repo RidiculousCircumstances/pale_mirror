@@ -381,7 +381,7 @@ public final class FrontierRulesets {
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(),
                 base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour().choosingWork(base.labour().commonWork().orElseThrow().readingSite().servingScarceTools()), base.expedition(), base.extraction(),
-                base.execution(), base.production().keepingWoodForCharcoal(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().underOpenSky()), base.tools(), base.worldLayout(), base.forestry(),
+                base.execution(), base.production().weighingFuelByLabour(base.workCatalog()), base.fields().withCultivation(base.fields().cultivation().orElseThrow().underOpenSky()), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withCommonWork(FrontierRuleset source, String id) {

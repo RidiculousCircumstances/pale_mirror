@@ -104,7 +104,18 @@ class CharcoalBurningTest {
             var kinds = keeping.fuelsFor(recipe).stream().map(ProductionCatalog.Fuel::itemKind).collect(java.util.stream.Collectors.toSet());
             if (recipe.product().itemKind().equals("minecraft:charcoal")) assertEquals(before.fuelsFor(recipe), keeping.fuelsFor(recipe));
             else assertEquals(better, kinds, recipe.id().value());
+            assertEquals(before.fuelsFor(recipe), keeping.fuelsFor(recipe, keeping.kindling()), "a plan may still admit wood");
         }
+    }
+
+    @Test void theLabourBehindTheHeatDecidesWhatIsKindling() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r18"); var work = rules.workCatalog();
+        assertTrue(rules.production().weighingFuelByLabour(work).kindling().contains("minecraft:oak_log"));
+        var charring = work.require("minecraft:charcoal", WorkOperation.PRODUCE);
+        // Were charring very laborious, a log would warm for less work as it is, and planks would still waste the sawing.
+        var laborious = work.replaceDefinition(new WorkCatalog.Definition(charring.resourceKind(), charring.operation(), charring.capability(), 5_000));
+        var weighed = rules.production().weighingFuelByLabour(laborious).kindling();
+        assertFalse(weighed.contains("minecraft:oak_log"), weighed.toString());
     }
 
     @Test void onlyR13LetsAWoodcutterClearLeavesAndNothingElseChanges() {
