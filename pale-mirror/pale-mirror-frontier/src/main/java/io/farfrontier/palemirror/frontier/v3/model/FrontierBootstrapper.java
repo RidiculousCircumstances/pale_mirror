@@ -119,7 +119,8 @@ public final class FrontierBootstrapper {
         var program=settlementProgram(seed,index,ruleset,style);
         return VillageFounding.found(seed,id,style,new TerrainColumn(at.x(),at.z()),terrain,ruleset.worldLayout().bounds(),program.requests(),
                 IndependentSettlementProfiles.declarationHome(ruleset,id),
-                new FarmsteadPlanner.Rules(ruleset.labour().commonWork().orElseThrow(),program.residents(),ruleset.fields().rainfed()));
+                new FarmsteadPlanner.Rules(ruleset.labour().commonWork().orElseThrow(),program.residents(),ruleset.fields().rainfed(),
+                        ruleset.fields().cultivation().filter(io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationRules::openSky).isPresent()));
     }
 
     private static Settlement settlement(long seed, int index, FrontierRuleset ruleset, TerrainSurfacePlan terrain, java.util.Optional<SettlementLayoutPlanner.Result> retained) {
@@ -134,7 +135,8 @@ public final class FrontierBootstrapper {
         var anchor=new BlockPosition(horizontalAnchor.x(),terrain.supportYAt(horizontalAnchor.x(),horizontalAnchor.z()),horizontalAnchor.z());
         var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests,ruleset.genesis().streetExtent(),
                 IndependentSettlementProfiles.declarationHome(ruleset,settlementId),
-                ruleset.labour().commonWork().map(work->new FarmsteadPlanner.Rules(work,residents,ruleset.fields().rainfed()))));
+                ruleset.labour().commonWork().map(work->new FarmsteadPlanner.Rules(work,residents,ruleset.fields().rainfed(),
+                        ruleset.fields().cultivation().filter(io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationRules::openSky).isPresent()))));
         SettlementLayoutValidation.validate(planned,terrain,ruleset.worldLayout().bounds());
         if(!planned.layout().settlementId().equals(settlementId))throw new IllegalArgumentException("retained layout belongs to another settlement");
         int capacity=planned.buildings().stream().filter(b->b.kind()==StructureKind.HOUSING).mapToInt(b->b.definition().beds().size()).sum();

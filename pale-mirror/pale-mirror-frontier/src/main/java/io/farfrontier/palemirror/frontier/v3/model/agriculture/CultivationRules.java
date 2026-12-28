@@ -2,10 +2,10 @@ package io.farfrontier.palemirror.frontier.v3.model.agriculture;
 
 /** Economic adjustment cadence and graybox development limits, not crop physics. */
 public record CultivationRules(int stableDemandDays, int areaDeadbandPermille, int maximumNewCells,
-                              int searchRadius, int maximumFields, int maximumCells, boolean keepsFieldSown) {
+                              int searchRadius, int maximumFields, int maximumCells, boolean keepsFieldSown, boolean openSky) {
     public CultivationRules(int stableDemandDays, int areaDeadbandPermille, int maximumNewCells,
             int searchRadius, int maximumFields, int maximumCells) {
-        this(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, false);
+        this(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, false, false);
     }
     public CultivationRules {
         if (stableDemandDays < 1 || areaDeadbandPermille < 0 || areaDeadbandPermille > 1000
@@ -18,10 +18,14 @@ public record CultivationRules(int stableDemandDays, int areaDeadbandPermille, i
      * store with bare soil, and the gap shows only a growth period later. Ripe grain waits in the field unharmed,
      * and only what is needed is harvested. */
     public CultivationRules keepingFieldSown() {
-        return new CultivationRules(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, true);
+        return new CultivationRules(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, true, openSky);
+    }
+    /** No field under a tree's crown. */
+    public CultivationRules underOpenSky() {
+        return new CultivationRules(stableDemandDays, areaDeadbandPermille, maximumNewCells, searchRadius, maximumFields, maximumCells, keepsFieldSown, true);
     }
     public String canonicalText() {
         return stableDemandDays + ":" + areaDeadbandPermille + ":" + maximumNewCells + ":" + searchRadius
-                + ":" + maximumFields + ":" + maximumCells + (keepsFieldSown ? ":keepsFieldSown" : "");
+                + ":" + maximumFields + ":" + maximumCells + (keepsFieldSown ? ":keepsFieldSown" : "") + (openSky ? ":openSky" : "");
     }
 }

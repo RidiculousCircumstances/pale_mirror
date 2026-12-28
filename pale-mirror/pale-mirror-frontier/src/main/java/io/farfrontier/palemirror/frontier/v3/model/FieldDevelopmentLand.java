@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationRules;
+import io.farfrontier.palemirror.frontier.v3.model.agriculture.OpenSky;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import java.util.*;
@@ -42,6 +44,11 @@ public final class FieldDevelopmentLand {
         static Input snapshot(FrontierWorldState state) { return new Input(state, state.resourceSites(), state.siteUses(), LandUseExclusions.columns(state)); }
         FrontierBootstrap bootstrap() { return geometry.bootstrap(); }
         boolean clearsCover() { return bootstrap().ruleset().labour().commonWork().isPresent(); }
+        /** Whether these rules let a crop stand here; earlier rules never looked above it. */
+        boolean lit(KnownBlockGeometry<NavigationBlockState> knowledge, BlockPosition crop) {
+            return bootstrap().ruleset().fields().cultivation().filter(CultivationRules::openSky).isEmpty()
+                    || OpenSky.above(crop, at -> knowledge.at(at).map(sample -> sample.block().kind()));
+        }
         ResourceSite resourceSite(SubjectId id) { return resourceSites.descriptor(bootstrap(), id); }
         int yield(ResourceSiteKind crop, BlockPosition position) { return FieldAgronomy.yield(bootstrap(), crop, position, surveys); }
         DevelopmentGroundKnowledge ground() { return new DevelopmentGroundKnowledge(geometry, protectedColumns, surveys); }
@@ -582,7 +589,8 @@ public final class FieldDevelopmentLand {
                     : soil.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC
                         || space.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC ? "PROTECTED"
                     : ResourceFieldCycle.Soil.fromBlock(soil.orElseThrow().block().kind()) == null ? "SOIL_UNSUITABLE"
-                    : !FieldDevelopmentCell.open(space.orElseThrow().block(), state.clearsCover()) ? "CROP_SPACE_OCCUPIED" : "SUITABLE";
+                    : !FieldDevelopmentCell.open(space.orElseThrow().block(), state.clearsCover()) ? "CROP_SPACE_OCCUPIED"
+                    : !state.lit(knowledge, surface.support().offset(0, 1, 0)) ? "UNDER_TREES" : "SUITABLE";
             checks.merge(reason, 1L, Long::sum);
             if (!reason.equals("SUITABLE")) return Optional.empty();
             if (suitableExamples.size() < 16) suitableExamples.add(surface);
@@ -592,7 +600,8 @@ public final class FieldDevelopmentLand {
     private static Optional<FieldDevelopmentCell> candidate(Input state,ResourceSiteKind cropKind,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
         if(state.yield(cropKind,surface.support().offset(0,1,0))<=0)return Optional.empty();
         var soil = knowledge.at(surface.support()); var crop = knowledge.at(surface.support().offset(0, 1, 0));
-        if (soil.isPresent() && crop.isPresent() && FieldDevelopmentCell.suitable(soil.orElseThrow(), crop.orElseThrow(), state.clearsCover())) {
+        if (soil.isPresent() && crop.isPresent() && FieldDevelopmentCell.suitable(soil.orElseThrow(), crop.orElseThrow(), state.clearsCover())
+                && state.lit(knowledge, surface.support().offset(0, 1, 0))) {
             return Optional.of(new FieldDevelopmentCell(surface, soil.orElseThrow(), crop.orElseThrow()));
         }
         return Optional.empty();

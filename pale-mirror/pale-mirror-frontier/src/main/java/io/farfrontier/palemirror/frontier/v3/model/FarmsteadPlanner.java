@@ -11,7 +11,7 @@ import java.util.*;
  * cells is set against a day of walks to town, so good land may draw it far away while poor land never does. */
 final class FarmsteadPlanner {
     /** What the choice needs from the balance. Absent rules keep the farm among the town's other buildings. */
-    record Rules(WorkRules work, int residents, Optional<RainfedAgronomyRules> rainfed) {
+    record Rules(WorkRules work, int residents, Optional<RainfedAgronomyRules> rainfed, boolean openSky) {
         Rules { Objects.requireNonNull(work); Objects.requireNonNull(rainfed);
             if (residents < 1) throw new IllegalArgumentException("a farmstead serves an inhabited town"); }
         /** A town of thirty keeps some eight hundred cells sown, and each is visited every other day. */
@@ -46,7 +46,7 @@ final class FarmsteadPlanner {
         int reach = rules.work().farmReach(), side = rules.work().plots().side(), pitch = side + rules.work().plots().passage();
         var grounds = new HashMap<TerrainColumn, List<Integer>>();
         for (int x = centre.x() - reach; x <= centre.x() + reach; x++) for (int z = centre.z() - reach; z <= centre.z() + reach; z++)
-            if (!town.contains(x, z) && !rules.work().plots().passage(x, z) && terrain.arable(x, z, rules.rainfed()))
+            if (!town.contains(x, z) && !rules.work().plots().passage(x, z) && terrain.arable(x, z, rules.rainfed(), rules.openSky()))
                 grounds.computeIfAbsent(new TerrainColumn(Math.floorDiv(x, pitch), Math.floorDiv(z, pitch)), key -> new ArrayList<>()).add(terrain.supportYAt(x, z));
         var tiles = grounds.entrySet().stream().filter(entry -> 1000L * entry.getValue().size() >= (long) rules.work().plots().usablePermille() * side * side)
                 .map(entry -> new Tile(entry.getKey().x() * pitch + side / 2, entry.getKey().z() * pitch + side / 2, entry.getValue().size(),

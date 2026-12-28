@@ -120,6 +120,7 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R17 = withNightPeople(SOLO_THIRTY_R16, "frontier-v3-natural-solo-30-r17");
     /** As r17; developed fields stay sown while their crop is used, and grain is kept in store by the reserve formula instead of being cut only for the baking already planned. A new town is a village along a main street on prepared ground. */
     private static final FrontierRuleset SOLO_THIRTY_R18 = withSownFields(SOLO_THIRTY_R17, "frontier-v3-natural-solo-30-r18");
+    private static final FrontierRuleset SOLO_THIRTY_R19 = withOpenFields(SOLO_THIRTY_R18, "frontier-v3-natural-solo-30-r19");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -216,7 +217,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R14.id(), SOLO_THIRTY_R14),
             Map.entry(SOLO_THIRTY_R15.id(), SOLO_THIRTY_R15), Map.entry(SOLO_THIRTY_R16.id(), SOLO_THIRTY_R16),
             Map.entry(SOLO_THIRTY_R17.id(), SOLO_THIRTY_R17),
-            Map.entry(SOLO_THIRTY_R18.id(), SOLO_THIRTY_R18),
+            Map.entry(SOLO_THIRTY_R18.id(), SOLO_THIRTY_R18), Map.entry(SOLO_THIRTY_R19.id(), SOLO_THIRTY_R19),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -373,6 +374,14 @@ public final class FrontierRulesets {
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(),
                 base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade().withSupplyPlanning(base.goodsTrade().supplyPlanning().reservingInputs(base.residentLife().dayTicks())), base.initialSettlementStocks(), base.labour().choosingWork(base.labour().commonWork().orElseThrow().asVillage().onLevelFields(60)), base.expedition(), base.extraction(),
                 base.execution(), base.production(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().keepingFieldSown()), base.tools(), base.worldLayout(), base.forestry(),
+                base.security(), base.ranged(), base.clinical(), base.genesis());
+    }
+    /** Rules r19: a field lies under the open sky. */
+    public static FrontierRuleset withOpenFields(FrontierRuleset base, String id) {
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(),
+                base.resourceHarvestColdTravelTicksPerEdge(), base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields().withCultivation(base.fields().cultivation().orElseThrow().underOpenSky()), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withCommonWork(FrontierRuleset source, String id) {

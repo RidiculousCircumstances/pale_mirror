@@ -18,7 +18,7 @@ interface SettlementLayoutTerrain {
         return knownSupportYAt(x,z).orElseThrow(()->new BuildingSitePlan.GeometryPending("layout ground is unavailable at "+x+","+z));
     }
     /** Ground a farmer could open: known soil under free space in a climate that ripens crops. An estimate knows neither. */
-    default boolean arable(int x,int z,Optional<io.farfrontier.palemirror.frontier.v3.worldgen.RainfedAgronomyRules> rainfed) {
+    default boolean arable(int x,int z,Optional<io.farfrontier.palemirror.frontier.v3.worldgen.RainfedAgronomyRules> rainfed,boolean openSky) {
         return knownSupportYAt(x,z).isPresent();
     }
     static SettlementLayoutTerrain observed(TerrainSurfacePlan terrain) {
@@ -31,14 +31,16 @@ interface SettlementLayoutTerrain {
             public Set<BlockPosition> clearance(Set<BlockPosition> paving,List<SettlementStructure> buildings){
                 return InitialPavingPreparation.clearance(terrain,paving,buildings);
             }
-            public boolean arable(int x,int z,Optional<io.farfrontier.palemirror.frontier.v3.worldgen.RainfedAgronomyRules> rainfed) {
+            public boolean arable(int x,int z,Optional<io.farfrontier.palemirror.frontier.v3.worldgen.RainfedAgronomyRules> rainfed,boolean openSky) {
                 var ground=source.groundAt(x,z);if(ground.isEmpty())return false;
                 var support=ground.orElseThrow().support();
                 if(terrain.surveyedTerrain().isEmpty())return true;
                 return source.cellAt(support).flatMap(cell->cell.observedState()).filter(state->ResourceFieldCycle.Soil.fromBlock(state.kind())!=null).isPresent()
                         && source.cellAt(support.offset(0,1,0)).filter(cell->cell.dry()
                                 && cell.shape().equals(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY)).isPresent()
-                        && rainfed.map(rules->terrain.surveyedTerrain().orElseThrow().climateAt(ground.orElseThrow()).filter(rules::suitable).isPresent()).orElse(true);
+                        && rainfed.map(rules->terrain.surveyedTerrain().orElseThrow().climateAt(ground.orElseThrow()).filter(rules::suitable).isPresent()).orElse(true)
+                        && (!openSky || io.farfrontier.palemirror.frontier.v3.model.agriculture.OpenSky.above(support.offset(0,1,0),
+                                at->source.cellAt(at).flatMap(cell->cell.observedState()).map(state->state.kind())));
             }
         };
     }
